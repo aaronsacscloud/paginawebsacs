@@ -6,7 +6,7 @@
  * Pedido del dueño: «súper visual, como el probador: fotos grandes, explicaciones claras y pantallas reales de Sacs con
  * la información de dibujotecnico», con todo lo que incluye. Recorrido: portada → todo lo que incluye (el mapa) → el
  * Dashboard de RH → el reloj checador (celular, kiosco y los cuatro marcajes, con el scroll) → la app del colaborador
- * (seis pantallas reales) → el expediente (con sus pestañas) → horarios → vacaciones por ley → actas → premios →
+ * (seis pantallas reales) → el checklist de tienda (video de inicio a fin, 17-nov-2026) → el expediente (con sus pestañas) → horarios → vacaciones por ley → actas → premios →
  * prenómina y la ley de 2027 → en automático → lo que deja de pasar → preguntas → cierre.
  * Qué existe y qué no, y cómo se cuidaron los datos de la cuenta: src/data/plugin-staff.ts.
  */
@@ -18,6 +18,7 @@ import StaffIncluye from '../../components/plugins/staff/StaffIncluye.astro';
 import StaffDia from '../../components/plugins/staff/StaffDia.astro';
 import StaffChecador from '../../components/plugins/staff/StaffChecador.astro';
 import StaffApp from '../../components/plugins/staff/StaffApp.astro';
+import StaffChecklist from '../../components/plugins/staff/StaffChecklist.astro';
 import StaffExpediente from '../../components/plugins/staff/StaffExpediente.astro';
 import StaffHorarios from '../../components/plugins/staff/StaffHorarios.astro';
 import StaffVacaciones from '../../components/plugins/staff/StaffVacaciones.astro';
@@ -71,6 +72,7 @@ const faqSchema = { '@context': 'https://schema.org', '@type': 'FAQPage', mainEn
     <StaffDia />
     <StaffChecador />
     <StaffApp />
+    <StaffChecklist />
     <StaffExpediente />
     <StaffHorarios />
     <StaffVacaciones />

@@ -1179,3 +1179,11 @@ Revisar antes: cómo se sirven hoy los documentos públicos (foto en jsonb + lig
 
 ## 18-oct-2026 · carrusel de plugins: agregar «Planeación de demanda» como plugin, al inicio, y que el carrusel avance a la derecha con el scroll (HECHO 18-oct — primera tarjeta y avance con el scroll en escritorio)
 > «igual agrgea aquí como plugin lo de planeación de demanda que este al inicio y mientras hago scroll en esa sección me va msotrando elc rrousel hacía la derecha de lo que esta disponible, ahora le meto creditos a chatgpt dame un momento.»
+
+## 9-oct / 17-nov-2026 · Checklist de tienda: bug review, video de inicio a fin y sección en /plugins/staff (HECHO 17-nov)
+> «Haz un bug review, commit y push, de ahí haz el video de inicio a fin del proceso desde la configuración hasta como lo vería un empleado y como lo vería un gerente, muestras casos de uso reales de la tienda con su proceso de aprobación y rechazo. Y de ahí incorporar esto en la sección de la página web de empleados»
+> «Todo el ejemplo se muestra en andyaraujoconsultoria ahí debemos sembrar los datos»
+- Bug review: sacscloud/sacs_api#615 y sacscloud/sacs3#530 (ramas `claude/checklist-tienda-bug-review`, esperando fusión).
+- Video (2:29) grabado sobre la pantalla real con el ejemplo: configurar → Lucía (aprobado 5★) → Ana (regresado, rehecho, 4★) → tablero. `public/videos/staff-checklist.mp4` + póster.
+- Sección `StaffChecklist` en /plugins/staff (después de la app del colaborador), con capítulos, los 4 pasos y los dos casos; tarjeta en «Todo lo que incluye» y una pregunta frecuente.
+- PENDIENTE: sembrar el ejemplo en andyaraujoconsultoria (escritura en cuenta real → requiere AUTORIZO del Administrador, o que alguien con sesión ahí presione «Cargar ejemplo»).

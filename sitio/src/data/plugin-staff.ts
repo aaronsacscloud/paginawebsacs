@@ -49,6 +49,7 @@ export const INCLUYE = [
   { id: 'staff-expediente', t: 'Expediente digital', d: 'Datos, documentos, kardex y checklist de ingreso.', img: `${I}exp-resumen.webp`, w: 1120, h: 696, tono: 'marfil' },
   { id: 'staff-horarios', t: 'Horarios y cuadrante', d: 'La semana de cada tienda, con las reglas de la ley.', img: `${I}cuadrante-reglas.webp`, w: 868, h: 864, tono: 'marino' },
   { id: 'staff-vacaciones', t: 'Vacaciones y permisos', d: 'Saldos por la LFT 2023 y aprobación en un toque.', img: `${I}exp-vacaciones.webp`, w: 1120, h: 852, tono: 'azul' },
+  { id: 'staff-checklist', t: 'Checklist de tienda', d: 'Cada punto con su foto, su hora y la calificación del gerente.', img: `${I}checklist-ev-probadores.webp`, w: 720, h: 480, tono: 'azul', ancha: true },
   { id: 'staff-actas', t: 'Actas administrativas', d: 'Con testigos, firma y PDF con QR.', tono: 'negro', icono: 'acta' },
   { id: 'staff-premios', t: 'Premios y puntualidad', d: 'El ranking del mes y premios con puntos.', img: `${I}control-ranking.webp`, w: 952, h: 596, tono: 'fucsia', ancha: true },
   { id: 'staff-nomina', t: 'Prenómina y riesgo legal', d: 'Las incidencias del periodo, listas para tu nómina.', img: `${I}prenomina.webp`, w: 2192, h: 1532, tono: 'marfil', ancha: true },
@@ -169,6 +170,42 @@ export const ACTAS = {
   ],
 };
 
+// Checklist de tienda (9-oct-2026; video y sección 17-nov-2026). Lo que cuenta la sección existe en sacs_api
+// (class/checklistTienda.js) y sacs3 (src/views/checklist-tienda). El video se grabó sobre la pantalla real con el
+// EJEMPLO que trae Sacs (colaboradores ficticios, fotos ilustradas): por eso los casos van marcados como ejemplo.
+export const CHECKLIST = {
+  k: 'Checklist de tienda',
+  h: 'La tienda al 100%, punto por punto.',
+  p: 'Cada sucursal arma sus listas —apertura, piso de venta y maniquís, iluminación y letreros, cierre y las semanales— con una foto de cómo debe quedar cada punto. El equipo lo hace con foto desde la tienda y el gerente lo aprueba o lo regresa.',
+  video: { mp4: '/videos/staff-checklist.mp4', poster: '/videos/staff-checklist-poster.webp', dur: '2:29' },
+  capitulos: [
+    { t: 'Configurar', s: 5 },
+    { t: 'El colaborador', s: 32 },
+    { t: 'Un punto que no quedó', s: 53 },
+    { t: 'El gerente', s: 67 },
+    { t: 'Rehacer', s: 94 },
+    { t: 'Medir', s: 122 },
+  ],
+  pasos: [
+    { n: '01', t: 'Configura', d: 'Listas por sucursal, diarias, semanales o mensuales. Cada punto lleva zona, foto de referencia (subida o generada con IA), horario, peso, qué revisar y quién lo hace.' },
+    { n: '02', t: 'Lo hace con foto', d: 'Cada quien ve solo lo suyo de hoy, ordenado por hora. Abre el punto, ve cómo debe quedar, toma la foto y la manda. Queda su nombre, la hora y si fue a tiempo.' },
+    { n: '03', t: 'Se revisa y se califica', d: 'El gerente compara la referencia con la evidencia y da de 1 a 5 estrellas, o lo regresa con el motivo. Lo regresado le llega en rojo y el intento anterior queda en el historial.' },
+    { n: '04', t: 'Se mide', d: 'Calificación por sucursal, por zona y por colaborador: cumplimiento, puntualidad, vencidos y rehechos. Lo hecho tarde vale 80%; lo que nadie hizo, cero.' },
+  ],
+  casos: [
+    {
+      id: 'aprobado', estado: 'Aprobado', estrellas: 5, quien: 'Lucía · Probadores vacíos y espejos limpios',
+      ref: 'checklist-ref-probadores', ev: 'checklist-ev-probadores',
+      linea: ['Manda su foto a tiempo (el punto vence a las 12:00).', 'El gerente la aprueba: ★★★★★ «Impecable, gracias.»'],
+    },
+    {
+      id: 'rehecho', estado: 'Regresado y rehecho', estrellas: 4, quien: 'Ana · Caja despejada y bolsas surtidas',
+      ref: 'checklist-ref-caja', ev: 'checklist-ev-caja-mal', ev2: 'checklist-ev-caja-ok',
+      linea: ['Manda su foto.', 'El gerente la regresa: «Faltan las bolsas medianas y hay papeles sobre el mostrador.»', 'Le llega en rojo; la corrige y manda el intento 2.', 'El gerente la aprueba: ★★★★☆ «Ahora sí, gracias.»'],
+    },
+  ],
+};
+
 // Premios y puntualidad.
 export const PREMIOS = {
   k: 'Puntualidad que se premia',
@@ -236,5 +273,6 @@ export const PREGUNTAS_STAFF = [
   { question: '¿Las vacaciones se calculan solas?', answer: 'Sí. Con la antigüedad de cada persona y la tabla de la reforma 2023 de la Ley Federal del Trabajo (12 días el primer año, hasta 32). Puedes ajustar la tabla para tu empresa y permitir vacaciones anticipadas.' },
   { question: '¿Quién ve los salarios y los datos personales?', answer: 'Solo quien tenga el permiso. CURP, RFC, NSS, INE, datos bancarios y salario quedan ocultos para el resto, aunque vean el expediente.' },
   { question: '¿Sirve para el registro electrónico de jornada de 2027?', answer: 'Staff registra la hora de inicio y de término de cada persona con la hora del servidor, desde la app con geolocalización o desde el kiosco, y conserva el historial para exhibirlo. Es información general: el cumplimiento es responsabilidad del patrón.' },
+  { question: '¿Cómo funciona el checklist de tienda?', answer: 'Cada sucursal arma sus listas con una foto de referencia por punto, su horario y quién lo hace. El colaborador manda la foto desde la tienda, el gerente la compara con la referencia y la aprueba con estrellas o la regresa con el motivo. De ahí sale la calificación de cada tienda y de cada persona.' },
   { question: '¿Cuánto cuesta?', answer: 'Se cobra por empleado al mes, con pago anual. En la demo te damos el precio para el tamaño de tu equipo.' },
 ];
