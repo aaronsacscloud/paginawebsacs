@@ -18,6 +18,14 @@ const { data: quote } = await supabase.from('quotes').select('*').eq('id', id).s
 
 if (!quote) return Astro.redirect('/404');
 
+// Hora de vencimiento opcional (meta.vence_hora = "HH:MM", hora del centro de México). Sin ella la
+// cotización vence como siempre: al terminar el día de su vigencia. Sirve para promociones con hora
+// («hasta el viernes a las 4:00 pm»).
+const metaVence = (() => { const s = String(quote.notas || ''); const i = s.indexOf('---META---'); if (i < 0) return {}; try { return JSON.parse(s.slice(i + 10)); } catch { return {}; } })();
+const venceHora = /^([01]\d|2[0-3]):[0-5]\d$/.test(String(metaVence.vence_hora || '')) ? String(metaVence.vence_hora) : '';
+const venceAt = quote.vigencia ? new Date(venceHora ? `${quote.vigencia}T${venceHora}:00-06:00` : quote.vigencia) : null;
+const venceHoraTxt = venceHora ? (() => { const [h, m] = venceHora.split(':').map(Number); return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'am' : 'pm'}`; })() : '';
+
 // Auto-expire: la vigencia caduca el PRECIO de una propuesta que nadie contestó.
 // Si el cliente ya abonó —aunque sea el anticipo de un plan de parcialidades—
 // la venta está cerrada y marcarla "vencida" la saca de la cobranza y la pinta
@@ -26,7 +34,7 @@ if (!quote) return Astro.redirect('/404');
 const { count: abonosPrevios } = await supabase.from('payments')
   .select('id', { count: 'exact', head: true }).eq('quote_id', id).neq('estado', 'reembolsado');
 const yaPago = (abonosPrevios || 0) > 0;
-const isExpired = quote.vigencia && new Date(quote.vigencia) < new Date() && !yaPago;
+const isExpired = !!venceAt && venceAt < new Date() && !yaPago;
 if (isExpired && quote.estado !== 'expired' && quote.estado !== 'accepted' && quote.estado !== 'paid') {
   await supabase.from('quotes').update({ estado: 'expired' }).eq('id', id);
   quote.estado = 'expired';
@@ -222,7 +230,7 @@ const hasCondiciones = showCondiciones && !!quote.condiciones && quote.condicion
 // Dynamic tabs — compute after planFeatures/payments info below
 // (Declared here so we can reuse flags; final array built after those computations.)
 const quoteUrl = `https://www.sacscloud.com/cotizacion/${id}`;
-const daysLeft = quote.vigencia ? Math.ceil((new Date(quote.vigencia).getTime() - Date.now()) / 86400000) : 0;
+const daysLeft = quote.vigencia ? Math.ceil(((venceHora && venceAt ? venceAt.getTime() : new Date(quote.vigencia).getTime()) - Date.now()) / 86400000) : 0;
 const fmt = (n: number) => '$' + Math.round(n).toLocaleString('es-MX');
 const fmtDate = (d: string | null) => {
   if (!d) return '';
@@ -885,7 +893,7 @@ const initialTab = isClosed ? 'firma' : (visibleTabs[0]?.id || 'inversion');
           </div>
         )}
         <div class="quote-timer-label">{quote.urgencia === 'oferta' ? 'Oferta especial' : 'Esta cotización'} vence en</div>
-        <div class="quote-timer-countdown" id="countdown" data-expires={quote.vigencia}>
+        <div class="quote-timer-countdown" id="countdown" data-expires={venceHora && venceAt ? venceAt.toISOString() : quote.vigencia}>
           <span class="quote-timer-num" id="timer-days">{daysLeft}</span>
           <span class="quote-timer-unit">días</span>
           <span class="quote-timer-num" id="timer-hours">0</span>
@@ -896,7 +904,7 @@ const initialTab = isClosed ? 'firma' : (visibleTabs[0]?.id || 'inversion');
           <span class="quote-timer-unit">seg</span>
         </div>
         {vigenciaFechaLarga && (
-          <div class="quote-timer-deadline">{vigenciaFechaLarga} vence tu cotización</div>
+          <div class="quote-timer-deadline">{vigenciaFechaLarga}{venceHoraTxt ? ` a las ${venceHoraTxt}` : ''} vence tu cotización</div>
         )}
         <div class="quote-timer-warning">Después de esa fecha los precios vuelven al valor normal sin promoción.</div>
         {(() => {
@@ -3344,7 +3352,7 @@ const initialTab = isClosed ? 'firma' : (visibleTabs[0]?.id || 'inversion');
   const countdown = document.getElementById('countdown');
   if (countdown) {
     const expiresRaw = countdown.dataset.expires || '';
-    const expires = new Date(expiresRaw + 'T23:59:59').getTime();
+    const expires = new Date(expiresRaw.length > 10 ? expiresRaw : expiresRaw + 'T23:59:59').getTime();
     const dEl = document.getElementById('timer-days');
     const hEl = document.getElementById('timer-hours');
     const mEl = document.getElementById('timer-mins');
