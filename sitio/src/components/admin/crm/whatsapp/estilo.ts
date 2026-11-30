@@ -140,6 +140,13 @@ export const CSS_INBOX = `
 .wa-fallo .wa-err-msg { font-size: 12px; font-weight: 600; }
 .wa-fallo button { min-height: 30px; font-size: 12px; padding: 0 12px; }
 
+/* Cuatro pestañas en el inbox del teléfono (llegó «Todas», 30-nov-2026). Con
+   el aire de tres —18 px entre ellas y 24 a los lados— «Abiertas» quedaba
+   cortada a 390 px y había que deslizar para verla, que es justo lo que se
+   quitó al dejar tres. Se aprieta el aire, no la letra de los nombres. */
+.m-chips.m-chips-4 { gap: 12px; padding-left: 16px; padding-right: 6px; }
+.m-chips.m-chips-4::after { width: 0; }
+
   /* ══ Hilo móvil v5: burbujas gris/morado (la referencia manda), sin verdes.
      Los estilos de burbuja son inline: se pisan por atributo. ══ */
   .wa-hilo-m [style*="border-radius: 16px 16px 6px"] { background: #EEECFE !important; color: #1a1a1a !important; border-radius: 18px 18px 6px 18px !important; }

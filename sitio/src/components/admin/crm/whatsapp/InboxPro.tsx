@@ -74,7 +74,7 @@ export default function InboxPro() {
   // «No contestadas» = el cliente escribió y nadie respondió: es la cola de
   // trabajo real, por eso abre el inbox. «Sin respuesta» es el espejo: yo
   // escribí y no me han contestado, para dar seguimiento de corrido.
-  const [chipWa, setChipWa] = useState<'nocontestadas' | 'abiertas' | 'sinrespuesta' | 'mias' | 'resueltas'>('nocontestadas');
+  const [chipWa, setChipWa] = useState<'todas' | 'nocontestadas' | 'abiertas' | 'sinrespuesta' | 'mias' | 'resueltas'>('nocontestadas');
   /* ══ CADA PESTAÑA LE PIDE SU BANDEJA AL SERVIDOR (30-nov-2026) ════════════
      Reporte del dueño: «en mobile la sección de no contestadas me aparece
      vacía» — y en web decía 36.
@@ -86,7 +86,9 @@ export default function InboxPro() {
      de la pestaña salía de la misma página, así que también mentía.
      Ahora cada pestaña pide la bandeja del servidor que usa el escritorio
      (la misma regla y el mismo número que el menú de la web), y la página de
-     50 ya viene con lo que toca. */
+     50 ya viene con lo que toca. «Todas» (pedido del dueño, mismo día) es
+     todo, abiertas y resueltas, por último mensaje: para ver rápido quién
+     acaba de contestar. */
   useEffect(() => {
     if (!isMobile) return;
     setMostrar(chipWa === 'resueltas' ? 'resueltas' : chipWa === 'abiertas' || chipWa === 'mias' ? 'abiertas' : 'conversaciones');
@@ -704,7 +706,7 @@ export default function InboxPro() {
   // al montar: después manda lo que el usuario elija con los chips.
   useEffect(() => {
     const b = new URLSearchParams(window.location.search).get('bandeja');
-    if (b && ['nocontestadas', 'sinrespuesta', 'abiertas', 'mias', 'resueltas'].includes(b)) setChipWa(b as any);
+    if (b && ['todas', 'nocontestadas', 'sinrespuesta', 'abiertas', 'mias', 'resueltas'].includes(b)) setChipWa(b as any);
   }, []);
 
   const [menuVistas, setMenuVistas] = useState(false);
@@ -1327,7 +1329,9 @@ export default function InboxPro() {
             const resto = chipWa === 'abiertas' ? convs.filter((c: any) => !esperaRespuesta(c)) : convs;
             const sinLeer = resto.filter((c: any) => c.no_leidos > 0);
             const previas = resto.filter((c: any) => !(c.no_leidos > 0));
-            const conSec = chipWa !== 'resueltas' && sinLeer.length > 0;
+            // En «Todas» no se parte en secciones: es la lista por último
+            // mensaje, tal cual, para ver de un vistazo quién acaba de escribir.
+            const conSec = chipWa !== 'resueltas' && chipWa !== 'todas' && sinLeer.length > 0;
             const fila = (c: any) => {
               const noLeida = c.no_leidos > 0;
               // Un número sin contacto se lee mejor separado, y es el mismo
@@ -1509,15 +1513,18 @@ export default function InboxPro() {
                     deslizar para descubrir que existían; estas tres son las de
                     trabajo diario y el resto vive detrás de «Más», que abre la
                     hoja con TODAS las vistas. */}
-                <div className="m-chips">
-                  {([['nocontestadas', 'No contestadas'], ['sinrespuesta', 'Sin respuesta'], ['abiertas', 'Abiertas']] as const).map(([v, l]) => {
+                <div className="m-chips m-chips-4">
+                  {/* «Todas» va primero (pedido del dueño, 30-nov-2026): todo
+                      por último mensaje, incluidas las que el cliente ya
+                      contestó, a un toque. */}
+                  {([['todas', 'Todas'], ['nocontestadas', 'No contestadas'], ['sinrespuesta', 'Sin respuesta'], ['abiertas', 'Abiertas']] as const).map(([v, l]) => {
                     const on = chipWa === v;
                     // El conteo de las dos vistas de trabajo se ve SIEMPRE, no
                     // solo cuando están activas: es el número que dice si hay
                     // algo que hacer sin tener que tocar nada.
-                    // Con la lista ya filtrada en el servidor, la página trae 50:
-                    // el total de la bandeja es el del servidor.
-                    const n = v === 'nocontestadas' ? nPendientes : v === 'sinrespuesta' ? nSinResp : on && lista ? (totalLista || convs.length) : null;
+                    // «Todas» va sin número: 541 no dice nada que hacer y es el
+                    // ancho que le faltaba al carril para que quepan las cuatro.
+                    const n = v === 'nocontestadas' ? nPendientes : v === 'sinrespuesta' ? nSinResp : v === 'abiertas' && on && lista ? (totalLista || convs.length) : null;
                     return (
                       <button key={v} className={'m-chip' + (on ? ' on' : '') + (v === 'nocontestadas' && nPendientes > 0 && !on ? ' urge' : '')} onClick={() => setChipWa(v)}>
                         {nuevosM[v] && <span className="wa-pulso" style={{ display: 'inline-block', width: 6, height: 6, borderRadius: 999, background: '#5B4BD6', marginRight: 5, verticalAlign: 'middle' }} />}
@@ -1550,11 +1557,12 @@ export default function InboxPro() {
                         trabajo se acaba, lo útil es ofrecer la siguiente. Desde
                         «No contestadas» vacía se manda a «Abiertas», que es
                         donde queda el seguimiento; desde «Mías», a todas. */}
-                    <div>{chipWa === 'mias' ? 'Nada asignado a ti. Bandeja limpia.'
+                    <div>{chipWa === 'todas' ? 'Todavía no hay conversaciones.'
+                      : chipWa === 'mias' ? 'Nada asignado a ti. Bandeja limpia.'
                       : chipWa === 'resueltas' ? 'Aún no hay conversaciones resueltas.'
                       : chipWa === 'nocontestadas' ? 'Nadie espera respuesta. Bandeja limpia.'
                       : 'Sin conversaciones abiertas. Bandeja limpia.'}</div>
-                    {chipWa !== 'abiertas' && chipWa !== 'resueltas' && (
+                    {chipWa !== 'abiertas' && chipWa !== 'resueltas' && chipWa !== 'todas' && (
                       <button onClick={() => setChipWa('abiertas')}
                         className="m-chip"
                         style={{ marginTop: 12, minHeight: 44, padding: '0 16px', borderRadius: 10, fontWeight: 700, fontSize: '0.84rem', color: 'var(--m-acc)' }}>
@@ -1622,7 +1630,8 @@ export default function InboxPro() {
             /* Cada bandeja con su icono. No es adorno: en una lista
                de trece renglones el icono es lo que deja saltar al
                que buscas sin leer los otros doce. */
-            ...([['nocontestadas', 'No contestadas', nPendientes, <IcoBurbuja size={17} />],
+            ...([['todas', 'Todas', null, <IcoInbox size={17} />],
+                 ['nocontestadas', 'No contestadas', nPendientes, <IcoBurbuja size={17} />],
                  ['sinrespuesta', 'Sin respuesta', nSinResp, <IcoReloj size={17} />],
                  ['abiertas', 'Abiertas', null, <IcoInbox size={17} />],
                  ['mias', 'Mías', null, <IcoUsuario size={17} />],
