@@ -128,7 +128,14 @@ export function generarPassword(): string {
 }
 
 // ── Llamada a sacs5 (o al simulador) ──────────────────────────────────────
-export type Ctx = { ip: string; ua: string };
+/** `ciudad/region/pais`: lo que Vercel deduce de la IP (x-vercel-ip-city…, codificado para URL). Va a sacs5 tal cual para el
+ *  aviso de Discord («Ciudad aprox.»); sacs5 lo decodifica. */
+export type Ctx = { ip: string; ua: string; ciudad?: string | null; region?: string | null; pais?: string | null };
+
+export function ubicacionDe(request: Request): Pick<Ctx, 'ciudad' | 'region' | 'pais'> {
+  const h = (k: string) => (request.headers.get(k) || '').slice(0, 120) || null;
+  return { ciudad: h('x-vercel-ip-city'), region: h('x-vercel-ip-country-region'), pais: h('x-vercel-ip-country') };
+}
 
 export async function llamarSacs5(body: Record<string, any>, ctx: Ctx, timeoutMs = 55_000): Promise<any> {
   const cfg = config();
@@ -148,6 +155,9 @@ export async function llamarSacs5(body: Record<string, any>, ctx: Ctx, timeoutMs
         'x-visitante-ip': ctx.ip,
         'x-visitante-ua': ctx.ua.slice(0, 400),
         'user-agent': ctx.ua.slice(0, 400),
+        ...(ctx.ciudad ? { 'x-visitante-ciudad': ctx.ciudad } : {}),
+        ...(ctx.region ? { 'x-visitante-region': ctx.region } : {}),
+        ...(ctx.pais ? { 'x-visitante-pais': ctx.pais } : {}),
       },
       body: JSON.stringify(body),
       signal: ctrl.signal,

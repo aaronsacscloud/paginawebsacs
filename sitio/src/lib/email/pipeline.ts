@@ -68,6 +68,10 @@ export interface Solicitud {
    *  aviso de privacidad convertido en un redirector visible EN CRUDO dentro
    *  de la versión de texto — un delator peor que el pixel, porque se lee. */
   sinRastreo?: boolean;
+  /** Quien firma la secuencia, si no es el remitente del inquilino (SOP-158532 lote 4: la prueba gratis la manda «Fernanda
+   *  de Sacscloud»). El correo solo se acepta si es del MISMO dominio que el del inquilino (el dominio verificado). */
+  remitenteNombre?: string | null;
+  remitenteEmail?: string | null;
 }
 
 export interface Resultado {
@@ -78,6 +82,13 @@ export interface Resultado {
 }
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[a-zA-Z]{2,}$/;
+
+/** El correo del remitente propio de una secuencia, solo si es del dominio verificado del inquilino; si no, el del inquilino. */
+function remitenteDe(s: Solicitud, delInquilino: string): string {
+  const propio = String(s.remitenteEmail || '').trim().toLowerCase();
+  if (!propio || !EMAIL_RE.test(propio)) return delInquilino;
+  return propio.split('@')[1] === String(delInquilino || '').toLowerCase().split('@')[1] ? propio : delInquilino;
+}
 
 // Buzones de función: en B2B abundan y son justo los que reportan spam o son
 // trampas. Nunca reciben marketing; una prueba dirigida a uno sí pasa.
@@ -327,8 +338,8 @@ export async function enviarCorreo(s: Solicitud): Promise<Resultado> {
     asunto: s.asunto,
     html,
     texto,
-    fromEmail: t.from_email,
-    fromNombre: t.from_nombre,
+    fromEmail: remitenteDe(s, t.from_email),
+    fromNombre: (s.remitenteNombre || '').trim() || t.from_nombre,
     // Reply-To con el token del envío: cuando el cliente contesta, su respuesta
     // llega al Inbound Parse y el sistema sabe de QUÉ envío y de qué inquilino
     // venía sin adivinar por el remitente (dos inquilinos pueden tener al mismo

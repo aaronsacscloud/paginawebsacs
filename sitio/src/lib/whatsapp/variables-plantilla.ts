@@ -111,6 +111,14 @@ export function valoresPlantilla(c: any, mapa: any, nVariables = 1, yo?: any): V
        mandar un hueco, que es lo que Meta rechaza y lo que el cliente lee como
        un error nuestro. */
     if (ES_LIBRE(campo)) return { ok: false, falta: etiquetaLibre(campo) };
+    /* `texto:…` — un literal que pone la SECUENCIA (no el editor): la «Prueba gratis · 7 días» llena el {{2}} de una
+       plantilla aprobada con el mensaje de cada paso (SOP-158532, lote 4). Vacío = falta, como cualquier dato. */
+    if (String(campo).startsWith('texto:')) {
+      const lit = String(campo).slice(6).trim();
+      if (!lit) return { ok: false, falta: 'Texto del paso' };
+      valores.push(sanearParam(lit));
+      continue;
+    }
     const def = campoDe(String(campo));
     const v = def ? def.leer(c, yo) : null;
     /* El nombre es el único que tolera respaldo: sin él se saluda igual. Los demás

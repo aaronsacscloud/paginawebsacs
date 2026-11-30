@@ -15,7 +15,7 @@
 // por IP de aquí más el de sacs5.
 import type { APIRoute } from 'astro';
 import {
-  config, ipDe, limiteLocal, llamarSacs5, firmarFicha, leerFicha, generarPassword,
+  config, ipDe, ubicacionDe, limiteLocal, llamarSacs5, firmarFicha, leerFicha, generarPassword,
   normalizarEstado, limpio, correoValido, type Ctx,
 } from '../../../lib/prueba/registro';
 import { telefonoWhatsApp } from '../../../lib/telefono';
@@ -80,7 +80,7 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
   const accion = String(b?.accion || '');
   let ipFallback: string | null = null;
   try { ipFallback = clientAddress; } catch { /* en dev puede no existir */ }
-  const ctx: Ctx = { ip: ipDe(request, ipFallback), ua: request.headers.get('user-agent') || '' };
+  const ctx: Ctx = { ip: ipDe(request, ipFallback), ua: request.headers.get('user-agent') || '', ...ubicacionDe(request) };
 
   if (!['codigo', 'crear', 'estado'].includes(accion)) return error('datos', 'Acción desconocida.', 400);
   if (limiteLocal(ctx.ip, accion)) return error('limite', null, 429);

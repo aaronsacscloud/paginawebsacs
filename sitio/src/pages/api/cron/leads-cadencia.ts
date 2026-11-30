@@ -28,6 +28,8 @@ import { enviarPlantilla, enContexto } from '../../../lib/whatsapp/kapso-api';
 import { mandarPlantilla } from '../../../lib/whatsapp/plantilla-espejo';
 import { valoresPlantilla } from '../../../lib/whatsapp/variables-plantilla';
 import { avisarCalientes } from '../../../lib/crm/aviso-lead';
+import { evaluaCondicion, salidaPorAvance, contextoPrueba, mapaWa, type Avance } from '../../../lib/prueba/secuencia-7dias';
+import { avanceDeCuentas } from '../../../lib/prueba/avance';
 
 export const prerender = false;
 import { ETAPAS_CERRADAS_SQL } from '../../../lib/crm/puerta';
@@ -171,7 +173,7 @@ export const GET: APIRoute = async ({ url }) => {
       .select('canal').eq('secuencia_id', sec.id).eq('activo', true).eq('canal', 'wa').limit(1);
     const mandaWa = (canalesSec || []).length > 0;
     let q = supabase.from('contacts')
-      .select('id, estatus_lead_at, prueba_inicio, ultima_actividad_venta_at, propiedades, nombre, email, whatsapp, telefono, campana, giro, estatus_lead, lifecycle_stage, calificacion, retenido_hasta, descarte_categoria, sucursales_interes, reuniones_total, reuniones_no_asistio, reuniones_reagendadas, last_contact_at, created_at, owner_id, company_id, companies(giro, sucursales)')
+      .select('id, estatus_lead_at, prueba_inicio, ultima_actividad_venta_at, propiedades, nombre, email, whatsapp, telefono, campana, giro, fuente, estatus_lead, lifecycle_stage, calificacion, retenido_hasta, descarte_categoria, sucursales_interes, reuniones_total, reuniones_no_asistio, reuniones_reagendadas, last_contact_at, created_at, owner_id, company_id, companies(giro, sucursales)')
       .in('lifecycle_stage', lifecycleIn).in('estatus_lead', estatusIn)
       /* LA PUERTA, AQUÍ Y NO EN LA CONFIGURACIÓN DE CADA SECUENCIA.
          Esto protege a TODAS las secuencias —las de hoy y las que alguien
@@ -204,6 +206,14 @@ export const GET: APIRoute = async ({ url }) => {
       ? (crudos || []).filter(c => cumpleCondsLead(c, filtrosIn, logicaIn)).slice(0, 60)
       : (crudos || []).slice(0, 60);
     if (filtrosIn.length) res.filtrados = (res.filtrados || 0) + ((crudos || []).length - nuevos.length);
+    /* ── Por FUENTE (SOP-158532, lote 4) ──
+       La prueba gratis automática (fuente `prueba_gratis_web`) tiene su propia secuencia de 7 días; la de 14 días la
+       excluye con `excluir_fuentes` y la de 7 solo la acepta con `incluir_fuentes`. Sin estas llaves, nada cambia. */
+    const fuentesIn: string[] = Array.isArray((entrada as any).incluir_fuentes) ? (entrada as any).incluir_fuentes : [];
+    const fuentesOut: string[] = Array.isArray((entrada as any).excluir_fuentes) ? (entrada as any).excluir_fuentes : [];
+    if (fuentesIn.length || fuentesOut.length) {
+      nuevos = nuevos.filter((c: any) => (!fuentesIn.length || fuentesIn.includes(c.fuente)) && !fuentesOut.includes(c.fuente));
+    }
     // Candado de Trabajo Inteligente: un lead en cadencia HUMANA no se enrola
     // a secuencias automáticas de seguimiento — los toques saldrían dobles.
     // (El enrolamiento a la cadencia humana ya detuvo sus membresías vivas;
@@ -344,7 +354,7 @@ export const GET: APIRoute = async ({ url }) => {
      * Si alguien vuelve a agregar una tabla al select sin su FK, se entera hoy
      * y no dentro de tres meses. */
     const { data: miembros, error: eMiembros } = await supabase.from('crm_secuencia_miembros')
-      .select('id, contact_id, inicio, enviados, canales_detenidos, contacts(id, nombre, apellido, email, whatsapp, campana, estatus_lead, lifecycle_stage, calificacion, retenido_hasta, wa_optout, archived_at, propiedades, prueba_inicio, created_at, reciclado_veces, ultima_actividad_venta_at, ultima_actividad_venta_tipo, eng_emails_leidos, company_id, prueba_cuenta, companies(nombre, nombre_comercial))')
+      .select('id, contact_id, inicio, enviados, canales_detenidos, contacts(id, nombre, apellido, email, whatsapp, campana, estatus_lead, lifecycle_stage, calificacion, retenido_hasta, wa_optout, archived_at, propiedades, prueba_inicio, created_at, reciclado_veces, ultima_actividad_venta_at, ultima_actividad_venta_tipo, eng_emails_leidos, company_id, prueba_cuenta, fuente, giro, companies(nombre, nombre_comercial))')
       .eq('secuencia_id', sec.id).is('detenida_at', null).limit(300);
     if (eMiembros) {
       console.error(`[secuencias] "${sec.nombre}" NO PUDO LEER SUS MIEMBROS — no se envió nada:`, eMiembros.message);
@@ -389,6 +399,19 @@ export const GET: APIRoute = async ({ url }) => {
         .eq('estado', 'activa').in('ciclo', ['anual', 'vitalicia']);
       for (const x of subs || []) yaPagaron.add(x.company_id);
     }
+
+    /* ── El AVANCE REAL en sacs5 (SOP-158532, lote 4) ──
+       Solo si la secuencia lo pide (`entrada.avance = 'sacs5'`): una llamada por corrida para todos sus miembros. Si
+       sacs5 no contesta, `avances` queda null y los pasos que dependen del avance NO salen (falla cerrado). */
+    const conAvance = (sec.entrada || {}).avance === 'sacs5';
+    const pasosCond: Record<string, any> = ((sec.entrada || {}).pasos_cond && typeof (sec.entrada as any).pasos_cond === 'object') ? (sec.entrada as any).pasos_cond : {};
+    let avances: Map<string, Avance> | null = null;
+    if (conAvance) {
+      const slugs = (miembros || []).map((m: any) => m.contacts?.prueba_cuenta).filter(Boolean);
+      avances = await avanceDeCuentas(slugs);
+      if (!avances) res.saltados.push({ sec: sec.nombre, motivo: 'sin_avance_de_sacs5' });
+    }
+    const avanceDe = (c: any): Avance | null => (avances && c?.prueba_cuenta ? avances.get(String(c.prueba_cuenta)) || null : null);
 
     // Detección de respuesta POR CANAL, en lote (solo si alguien respondió).
     const idsRespondieron = (miembros || [])
@@ -563,7 +586,10 @@ export const GET: APIRoute = async ({ url }) => {
          por eso están ahí. Es la salida de la prueba gratis, no de la renovación. */
       const pago = (!(sec.entrada || {}).para_clientes && c.company_id && yaPagaron.has(c.company_id)) ? 'pago_licencia' : null;
       const ignorarSalidas: string[] = Array.isArray((sec.entrada || {}).ignorar_salidas) ? (sec.entrada as any).ignorar_salidas : [];
-      const motivo = pago || motivoSalida(c, objetivoSec, !!(sec.entrada || {}).para_clientes, ignorarSalidas) || (dias > sec.corte_dias ? 'corte' : null)
+      /* Fuente excluida (un miembro que entró antes de poner la exclusión) y «ya contrató» según sacs5. */
+      const fueraPorFuente = Array.isArray((sec.entrada || {}).excluir_fuentes) && (sec.entrada as any).excluir_fuentes.includes(c.fuente) ? 'fuente_excluida' : null;
+      const porAvance = conAvance ? salidaPorAvance(avanceDe(c)) : null;
+      const motivo = pago || fueraPorFuente || porAvance || motivoSalida(c, objetivoSec, !!(sec.entrada || {}).para_clientes, ignorarSalidas) || (dias > sec.corte_dias ? 'corte' : null)
         || (ambos ? 'respondio' : null)
         || (objetivoSec === 'respondio' && respondioAlgo ? 'respondio' : null);
       if (motivo) {
@@ -686,6 +712,14 @@ export const GET: APIRoute = async ({ url }) => {
           if (esPreparacion && !reunionFutura) continue;   // sin sesión por delante, no se prepara nada
           if (!esPreparacion && reunionFutura) continue;   // con sesión viva, no se rescata
         }
+        /* ── La condición del paso (SOP-158532, lote 4): `entrada.pasos_cond[orden].si` ──
+           «solo si no ha entrado», «solo si le quedan 2 días»… contra el avance de sacs5. Si no se cumple, el paso NO se
+           marca: se vuelve a evaluar en la siguiente corrida (así «te quedan 2 días» sigue al fin real si se extiende). */
+        const pc = pasosCond[String(p.orden)];
+        if (pc?.si) {
+          const ok = evaluaCondicion(pc.si, { dias, horaCdmx: hora, avance: avanceDe(c), ahora });
+          if (ok !== true) continue;
+        }
         if (p.canal === 'correo' && (cd.correo || correoHecho || !c.email || !p.email_template_id || corridaCorreos >= MAX_POR_CORRIDA || envioHoy[c.id]?.correo)) continue;
         if (p.canal === 'wa' && (cd.wa || waHecho || !c.whatsapp || !p.wa_plantilla || corridaWas >= MAX_POR_CORRIDA || envioHoy[c.id]?.wa)) continue;
         /* El in-app NO consume el cupo de «un correo y un WhatsApp por día»: no
@@ -715,7 +749,8 @@ export const GET: APIRoute = async ({ url }) => {
           if (!r) { res.saltados.push({ lead: c.id, motivo: 'sin_datos_de_renovacion' }); continue; }
           extraRenov = r;
         }
-        const ctx = { nombre: primerNombre, campana: c.campana || null, empresa: (c as any).companies?.nombre_comercial || (c as any).companies?.nombre || null, ...extrasReunion(c.id), ...extraRenov };
+        const ctxPrueba = conAvance ? contextoPrueba(c, avanceDe(c)) : {};
+        const ctx = { nombre: primerNombre, campana: c.campana || null, empresa: (c as any).companies?.nombre_comercial || (c as any).companies?.nombre || null, ...extrasReunion(c.id), ...extraRenov, ...ctxPrueba };
         try {
           if (p.canal === 'correo') {
             // A/B: si el paso tiene variante B, el lead cae en A o B por el
@@ -734,7 +769,8 @@ export const GET: APIRoute = async ({ url }) => {
             const r = await enviarCorreo({ tenantId: t.id, para: c.email, asunto,
               html: compilar(pl.bloques, ctx, t, pl.preview_text ? interpolar(pl.preview_text, ctx) : null, pl.layout),
               texto: compilarTexto(pl.bloques, ctx, t), categoria: 'relacion', contactId: c.id,
-              templateId: tid, variante } as any);
+              templateId: tid, variante,
+              remitenteNombre: (sec.entrada || {}).remitente_nombre || null, remitenteEmail: (sec.entrada || {}).remitente_email || null } as any);
             if (!(r as any)?.enviado) continue;
             correoHecho = true; corridaCorreos++; (envioHoy[c.id] = envioHoy[c.id] || {}).correo = true;
             await notaInbox(c.id, `Secuencia "${sec.nombre}" · día ${p.dia}: correo "${asunto}" enviado a ${c.email}.`, { tipo: 'secuencia', secuencia_id: sec.id, secuencia: sec.nombre });
@@ -752,10 +788,16 @@ export const GET: APIRoute = async ({ url }) => {
             /* Los valores de la plantilla salen de su `variables_map`: así una plantilla puede
                hablar de SU negocio («tu zapatería de dos tiendas») y no solo saludar por el
                nombre. Si le falta un dato, no se manda a medias: se salta y queda anotado. */
-            const datosDe = async (nombre: string | null) => {
+            /* `mapa`: el del paso (pasos_cond[orden].wa_mapa, con los `texto:` ya interpolados) gana sobre el de la plantilla.
+               `entrada.solo_aprobadas`: una plantilla que aún no está APROBADA cuenta como inexistente y sale la genérica. */
+            const soloAprobadas = !!(sec.entrada || {}).solo_aprobadas;
+            const datosDe = async (nombre: string | null, mapaPaso?: string[]) => {
               if (!nombre) return null;
-              const { data } = await supabase.from('wa_plantillas').select('variables, variables_map, header_tipo, header_media_url').eq('nombre', nombre).maybeSingle();
-              const v = valoresPlantilla(c, data?.variables_map, Number(data?.variables) || 1);
+              let qp = supabase.from('wa_plantillas').select('variables, variables_map, header_tipo, header_media_url').eq('nombre', nombre);
+              if (soloAprobadas) qp = qp.eq('status', 'APPROVED');
+              const { data } = await qp.maybeSingle();
+              if (soloAprobadas && !data) return null;
+              const v = valoresPlantilla(c, mapaPaso || data?.variables_map, Number(data?.variables) || 1);
               if (!v.ok) return null;
               /* Una plantilla con foto o documento en el encabezado exige mandar el archivo en
                  cada envío (Meta no lo guarda): sale el mismo que se registró al crearla. */
@@ -768,7 +810,8 @@ export const GET: APIRoute = async ({ url }) => {
             /* Si al contacto le falta el dato que pide la plantilla específica («tu zapatería de
                dos tiendas»), no se le deja sin mensaje: sale la versión GENERAL, que justamente
                pregunta a qué se dedica. De 76 rezagados, solo 2 tenían giro y sucursales. */
-            const elegida = (await datosDe(p.wa_plantilla)) || (await datosDe(p.wa_plantilla_generica));
+            const elegida = (await datosDe(p.wa_plantilla, mapaWa(pc?.wa_mapa, ctxPrueba as any)))
+              || (await datosDe(p.wa_plantilla_generica, mapaWa(pc?.wa_mapa_generica || pc?.wa_mapa, ctxPrueba as any)));
             if (!elegida) { res.saltados.push({ lead: c.id, motivo: 'sin datos ni para la versión general', plantilla: p.wa_plantilla }); continue; }
             const respaldoPaso = elegida.nombre === p.wa_plantilla ? p.wa_plantilla_utility : p.wa_plantilla_generica_utility;
             const vals = { ok: true as const, valores: elegida.valores };
