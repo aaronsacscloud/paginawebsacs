@@ -18,6 +18,7 @@ import { supabase } from '../../../../lib/supabase';
 import { getCurrentUser } from '../../../../lib/auth/scope';
 import { telefonoWhatsApp } from '../../../../lib/telefono';
 import { cumpleVista, type ConfigVista } from '../../../../lib/whatsapp/filtros';
+import { patronHistorial, filtrarPorBusqueda } from '../../../../lib/whatsapp/buscar-inbox';
 import { leerConfig as leerConfigAgente } from '../../../../lib/crm/ti/motor';
 
 export const prerender = false;
@@ -592,26 +593,24 @@ const _GET: APIRoute = async ({ request, url }) => {
     filtro, etapa, tipo, plan, etiqueta, asignado, estado,
     sin_contacto: sinContacto, vista,
   });
-  if (search) {
-    const q = search.toLowerCase();
-    const qLimpio = q.replace(/[%,()]/g, '');
-    const qTel = telefonoWhatsApp(search);
-    // Historial COMPLETO de ambos canales (índice trigram en wa_mensajes).
+  /* La búsqueda (lib/whatsapp/buscar-inbox.ts): por inicio de palabra, sin
+     acentos, y ordenada por qué tan buena es la coincidencia. Antes buscaba el
+     pedazo en todo el historial y devolvía por fecha: «Ana» traía 170 filas
+     («semana», «mañana»…) con las Anas de verdad hasta abajo, y la lista se
+     veía igual que sin buscar. */
+  const patron = search ? patronHistorial(search) : '';
+  let enHistorial: (c: any) => boolean = () => false;
+  if (patron) {
+    // Historial COMPLETO de ambos canales (índices trigram en wa_mensajes).
     const [{ data: hitsWa }, { data: hitsEm }] = await Promise.all([
       supabase.from('wa_mensajes').select('conversation_id')
-        .or(`cuerpo.ilike.%${qLimpio}%,transcript.ilike.%${qLimpio}%`).limit(400),
+        .or(`cuerpo.imatch.${patron},transcript.imatch.${patron}`).limit(2000),
       supabase.from('email_messages').select('conversation_id')
-        .or(`cuerpo_texto.ilike.%${qLimpio}%,asunto.ilike.%${qLimpio}%`).limit(400),
+        .or(`cuerpo_texto.imatch.${patron},asunto.imatch.${patron}`).limit(400),
     ]);
     const enWa = new Set((hitsWa || []).map((h: any) => h.conversation_id));
     const enEm = new Set((hitsEm || []).map((h: any) => h.conversation_id));
-    lista = lista.filter(c =>
-      (c.contacto?.nombre || '').toLowerCase().includes(q) ||
-      (c.empresa?.nombre || '').toLowerCase().includes(q) ||
-      (c.ultimo_mensaje_texto || '').toLowerCase().includes(q) ||
-      (c.wa_id && enWa.has(c.wa_id)) ||
-      (c.email_id && enEm.has(c.email_id)) ||
-      String(c.telefono || '').includes(qTel || search.replace(/\D/g, '') || '∅'));
+    enHistorial = (c: any) => !!((c.wa_id && enWa.has(c.wa_id)) || (c.email_id && enEm.has(c.email_id)));
   }
 
   // Orden en el servidor: con paginación, ordenar la página en el front mentía.
@@ -621,6 +620,9 @@ const _GET: APIRoute = async ({ request, url }) => {
     lista.sort((a: any, b: any) => String(a.contacto?.nombre || a.telefono || '').localeCompare(String(b.contacto?.nombre || b.telefono || ''), 'es'));
     if (orden === 'za') lista.reverse();
   }
+  // Después del orden pedido: el nivel de coincidencia manda, y dentro de cada
+  // nivel se queda el orden que el usuario eligió (sort estable).
+  if (search) lista = filtrarPorBusqueda(lista, search, enHistorial, telefonoWhatsApp(search) || '');
   return json({ conversaciones: lista.slice(offset, offset + limit), counts, total_filtrado: lista.length, hay_mas: offset + limit < lista.length });
 };
 

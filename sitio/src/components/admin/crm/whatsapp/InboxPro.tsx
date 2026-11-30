@@ -138,6 +138,11 @@ export default function InboxPro() {
   }, [mostrar, vistaActiva, filtrosAdHoc, orden]);
 
   const [totalLista, setTotalLista] = useState(0);
+  /* La búsqueda que describe la lista que se VE. Mientras no coincide con la
+     que se pidió, la pantalla dice «Buscando…»: la respuesta tarda 1-2 s y,
+     sin nada que lo dijera, escribir y ver la misma lista se leía como que el
+     buscador no hacía nada (reporte del dueño, 30-nov-2026). */
+  const [busquedaLista, setBusquedaLista] = useState('');
   const [hayMasLista, setHayMasLista] = useState(false);
   const paginasRef = useRef(1);   // cuántas páginas de 50 hay cargadas (el polling las conserva)
   const filtroCambio = useRef(false);   // el ÚLTIMO cambio vino de un filtro/vista (no del polling)
@@ -309,7 +314,7 @@ export default function InboxPro() {
       ordenFijo.current = null; setOrdenFijoN(0);
     }
     setError(''); setLista(filas); setCounts(j.counts || {});
-    setTotalLista(j.total_filtrado || 0); setHayMasLista(!!j.hay_mas);
+    setTotalLista(j.total_filtrado || 0); setHayMasLista(!!j.hay_mas); setBusquedaLista(f.search || '');
     /* Cambió la vista/filtro y el chat abierto ya no pertenece a la lista →
        se cierra el hilo. Sin esto quedaba un spinner eterno (peor con filas
        virtuales, que no tienen hilo que cargar).
@@ -1147,7 +1152,7 @@ export default function InboxPro() {
     equipo, yo, onNuevo: () => setNuevoChat(true), orden, setOrden, mostrar, setMostrar,
     campos, filtrosAdHoc, setFiltrosAdHoc,
     onMasivo: () => { window.location.href = '/admin/crm?tab=wa-masivos'; },
-    totalLista, hayMasLista, cargarMasLista,
+    totalLista, hayMasLista, cargarMasLista, busquedaLista,
     onGuardarVista: (cfg: any) => guardarVistaRef.current?.(cfg),
     ordenFijo: !!ordenFijo.current, ordenFijoN, onSoltarOrden: soltarOrden,
     /* CERRAR VARIAS. Se van de una en una al servidor —no hay endpoint en lote y

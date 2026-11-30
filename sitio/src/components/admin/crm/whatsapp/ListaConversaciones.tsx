@@ -84,7 +84,7 @@ function RadioFila({ activo, label, onClick }: { activo: boolean; label: string;
   );
 }
 
-export default function ListaConversaciones({ lista, filtros, setFiltros, activaId, onAbrir, mobile, equipo, yo, onNuevo, onFiltros, orden, setOrden, mostrar, setMostrar, campos, filtrosAdHoc, setFiltrosAdHoc, onMasivo, totalLista, hayMasLista, cargarMasLista, onAsignar, onGuardarVista, ordenFijo, ordenFijoN, onSoltarOrden, onResolverVarias }: {
+export default function ListaConversaciones({ lista, filtros, setFiltros, activaId, onAbrir, mobile, equipo, yo, onNuevo, onFiltros, orden, setOrden, mostrar, setMostrar, campos, filtrosAdHoc, setFiltrosAdHoc, onMasivo, totalLista, hayMasLista, cargarMasLista, onAsignar, onGuardarVista, ordenFijo, ordenFijoN, onSoltarOrden, onResolverVarias, busquedaLista }: {
   lista: any[]; filtros: Filtros; setFiltros: (f: Filtros) => void;
   activaId: string | null; onAbrir: (c: any) => void; mobile?: boolean; equipo: any[]; yo: any;
   onNuevo?: () => void; onFiltros?: () => void;
@@ -100,6 +100,7 @@ export default function ListaConversaciones({ lista, filtros, setFiltros, activa
   onMasivo?: () => void;
   counts?: any;
   totalLista?: number; hayMasLista?: boolean; cargarMasLista?: () => Promise<void>;
+  busquedaLista?: string;   // la búsqueda que describe la lista que se ve (InboxPro)
   onAsignar?: (c: any, asignadoA: string | null) => Promise<void>;
   onGuardarVista?: (cfg: any) => void;
 }) {
@@ -260,21 +261,25 @@ export default function ListaConversaciones({ lista, filtros, setFiltros, activa
             {ORDEN.map(o => <RadioFila key={o.v} activo={orden === o.v} label={o.l} onClick={() => { setOrden(o.v); setPopover(false); }} />)}
           </div>
         )}
-        {buscando && (
-          <div style={{ position: 'absolute', top: '100%', right: 8, zIndex: 945, width: 256 }}>
-            <span style={{ position: 'relative', display: 'block' }}>
-              <input autoFocus value={q} onChange={e => buscar(e.target.value)}
-                onKeyDown={e => { if (e.key === 'Escape') { buscar(''); setBuscando(false); } }}
-                placeholder="Buscar nombre, teléfono o texto…"
-                style={{ width: '100%', boxSizing: 'border-box', border: `1px solid ${C.g200}`, borderRadius: 10, padding: '8px 30px 8px 12px', fontSize: 12, fontFamily: 'inherit', background: '#fff', boxShadow: '0 12px 30px rgba(0,0,0,.12)' }} />
-              {q && (
-                <button onClick={() => { buscar(''); setBuscando(false); }} aria-label="Limpiar la búsqueda" title="Limpiar la búsqueda"
-                  style={{ position: 'absolute', right: 6, top: '50%', transform: 'translateY(-50%)', border: 'none', background: 'none', cursor: 'pointer', color: C.g400, fontSize: 15, lineHeight: 1, padding: '2px 5px', fontFamily: 'inherit' }}>×</button>
-              )}
-            </span>
-          </div>
-        )}
       </div>
+
+      {/* La caja de búsqueda va EN la columna, no flotando encima: flotando
+          tapaba el aviso de abajo, que es justo el que dice si ya buscó y
+          cuántas encontró. */}
+      {buscando && (
+        <div style={{ padding: '0 12px 8px' }}>
+          <span style={{ position: 'relative', display: 'block' }}>
+            <input autoFocus value={q} onChange={e => buscar(e.target.value)}
+              onKeyDown={e => { if (e.key === 'Escape') { buscar(''); setBuscando(false); } }}
+              placeholder="Buscar nombre, teléfono o texto…"
+              style={{ width: '100%', boxSizing: 'border-box', border: `1px solid ${C.g200}`, borderRadius: 10, padding: '8px 30px 8px 12px', fontSize: 12, fontFamily: 'inherit', background: '#fff' }} />
+            {q && (
+              <button onClick={() => { buscar(''); setBuscando(false); }} aria-label="Limpiar la búsqueda" title="Limpiar la búsqueda"
+                style={{ position: 'absolute', right: 6, top: '50%', transform: 'translateY(-50%)', border: 'none', background: 'none', cursor: 'pointer', color: C.g400, fontSize: 15, lineHeight: 1, padding: '2px 5px', fontFamily: 'inherit' }}>×</button>
+            )}
+          </span>
+        </div>
+      )}
 
       {/* ══ LO QUE ESTÁ FILTRANDO, A LA VISTA ═══════════════════════════
           Un filtro suelto o una búsqueda dejaban la lista en una o dos
@@ -286,7 +291,12 @@ export default function ListaConversaciones({ lista, filtros, setFiltros, activa
       {(q || nCond > 0) && (
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '0 12px 8px', padding: '7px 11px', borderRadius: 9, background: C.moradoSuave, border: `1px solid ${C.moradoAgua}` }}>
           <span style={{ fontSize: 11.5, color: C.moradoTinta, fontWeight: 700, flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-            {q ? <>Buscando «{q}»</> : null}
+            {/* Mientras la respuesta no llega se dice; cuando llega, cuántas
+                hay. Antes solo decía «Buscando» siempre, y con la lista igual
+                que antes durante 1-2 s parecía que no buscaba. */}
+            {q ? (busquedaLista !== undefined && (q.trim() !== (filtros.search || '').trim() || (filtros.search || '') !== busquedaLista)
+              ? <>Buscando «{q}»…</>
+              : <>«{q}» · {totalLista ?? lista.length} resultado{(totalLista ?? lista.length) === 1 ? '' : 's'}</>) : null}
             {q && nCond > 0 ? ' · ' : null}
             {nCond > 0 ? <>{nCond} filtro{nCond > 1 ? 's' : ''} puesto{nCond > 1 ? 's' : ''}</> : null}
           </span>
