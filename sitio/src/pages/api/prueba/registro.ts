@@ -7,6 +7,12 @@
 //   {accion:'crear', ficha, codigo} → {ok:true, estado:'creada'|'creando'|'revision', entrar_url?, login_url?, password?}
 //     SOLO el código del CORREO crea la cuenta; el de WhatsApp da {ok:false, motivo:'falta_correo'}.
 //   {accion:'estado', ficha}        → {ok, listo, pasos:{sucursal, productos, axo}}
+//   {accion:'continuar', r, c}      → lo mismo que 'crear' + {ficha, nombre, negocio, giro}
+//     ENLACE DEL CORREO (/prueba-gratis/continuar?r=…&c=…): la persona cerró la ventana o abrió el
+//     correo en otro equipo. No hay ficha del navegador: el par solicitud + código del correo ya
+//     prueba que el correo es suyo (es lo mismo que escribir el código). Mismo límite por IP que
+//     'crear'. Si venció → {motivo:'vencido', prefill?} para pedir otro código con sus datos; si la
+//     cuenta ya estaba creada → {motivo:'ya_creada'}; si pidió otro código → {motivo:'enlace_viejo'}.
 //
 // Reenvía a la edge function `registro-prueba` de sacs5 (lib/prueba/registro.ts).
 // El código y el secreto NUNCA salen hacia el navegador. El middleware no la
@@ -16,7 +22,7 @@
 import type { APIRoute } from 'astro';
 import {
   config, ipDe, ubicacionDe, limiteLocal, llamarSacs5, firmarFicha, leerFicha, generarPassword,
-  normalizarEstado, limpio, correoValido, type Ctx,
+  normalizarEstado, limpio, correoValido, verificacionValida, datosSimulados, type Ctx, type Ficha,
 } from '../../../lib/prueba/registro';
 import { telefonoWhatsApp } from '../../../lib/telefono';
 import { resolverAtribucion } from '../../../lib/atribucion-marketing';
@@ -50,6 +56,23 @@ function mensajeAmable(motivo: string, mensaje?: string | null) {
     case 'codigo': return { mensaje: 'El código no es correcto. Revisa el que te llegó a tu correo e intenta otra vez.' };
     case 'falta_correo': return { mensaje: 'Ese es el código de WhatsApp: tu número quedó confirmado. Para crear tu cuenta escribe el código que te llegó a tu correo.' };
     case 'vencido': return { mensaje: 'Tu código ya venció o se acabaron los intentos. Pide uno nuevo con «Reenviar código».' };
+    // Solo por el enlace del correo:
+    case 'enlace_vencido': return {
+      mensaje: 'Los enlaces del correo duran 10 minutos. Pide un código nuevo y te llega otro correo al momento.',
+      accion: { texto: 'Pedir un código nuevo', url: '/prueba-gratis' },
+    };
+    case 'enlace_viejo': return {
+      mensaje: 'Este enlace ya no sirve porque después pediste un código nuevo. Abre el correo más reciente que te mandamos, o pide otro código.',
+      accion: { texto: 'Pedir un código nuevo', url: '/prueba-gratis' },
+    };
+    case 'enlace_invalido': return {
+      mensaje: 'Este enlace está incompleto. Ábrelo directo desde el correo o pide un código nuevo.',
+      accion: { texto: 'Pedir un código nuevo', url: '/prueba-gratis' },
+    };
+    case 'ya_creada': return {
+      mensaje: 'Tu cuenta ya está creada. Entra con tu correo; si no tienes contraseña, toca «¿Olvidaste tu contraseña?» y te llega una al momento.',
+      accion: { texto: 'Entrar a mi cuenta', url: LOGIN_SACS5 },
+    };
     case 'revision': return {
       mensaje: 'Ya tenemos tu solicitud. Fernanda de ventas te escribe en unos minutos para activar tu prueba.',
       accion: { texto: 'Escribir por WhatsApp', url: WA_VENTAS('Hola, me registré para la prueba gratis de Sacs.') },
@@ -82,8 +105,9 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
   try { ipFallback = clientAddress; } catch { /* en dev puede no existir */ }
   const ctx: Ctx = { ip: ipDe(request, ipFallback), ua: request.headers.get('user-agent') || '', ...ubicacionDe(request) };
 
-  if (!['codigo', 'crear', 'estado'].includes(accion)) return error('datos', 'Acción desconocida.', 400);
-  if (limiteLocal(ctx.ip, accion)) return error('limite', null, 429);
+  if (!['codigo', 'crear', 'estado', 'continuar'].includes(accion)) return error('datos', 'Acción desconocida.', 400);
+  // `continuar` (enlace del correo) crea la cuenta igual que `crear`: comparte su ventana de límite.
+  if (limiteLocal(ctx.ip, accion === 'continuar' ? 'crear' : accion)) return error('limite', null, 429);
 
   // ── Paso 1: datos → código ──────────────────────────────────────────────
   if (accion === 'codigo') {
@@ -124,6 +148,7 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
 
     const datos = {
       nombre, negocio, giro, whatsapp, correo, huella, origen, ip: ctx.ip, ua: ctx.ua, ref,
+      verificacionId: r?.verificacion_id ? String(r.verificacion_id) : null,
       atribucion: resolverAtribucion(request, { utm_source: origen.utm_source, utm_medium: origen.utm_medium, utm_campaign: origen.utm_campaign }),
       request,
     };
@@ -168,6 +193,14 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
     });
   }
 
+  // ── Enlace del correo: r + c, sin ficha ─────────────────────────────────
+  if (accion === 'continuar') {
+    const r = String(b.r || '').trim();
+    const codigo = String(b.c || '').replace(/\D/g, '');
+    if (!verificacionValida(r) || codigo.length !== 6) return error('enlace_invalido');
+    return await crearCuenta(r, codigo, null, ctx, cfg, true);
+  }
+
   // Los pasos 2 y 3 necesitan la ficha firmada del paso 1.
   const ficha = leerFicha(b.ficha);
   if (!ficha) return error('vencido');
@@ -176,46 +209,106 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
   if (accion === 'crear') {
     const codigo = String(b.codigo || '').replace(/\D/g, '');
     if (codigo.length !== 6) return error('codigo', 'El código tiene 6 números.');
-    const password = generarPassword();
-    const r = await llamarSacs5({ accion: 'crear', verificacion_id: ficha.v, codigo, password }, ctx, 120_000);
-    if (!r?.ok) {
-      const motivo = String(r?.motivo || 'servicio');
-      if (motivo === 'falta_correo' && cfg.escribirCrm && ficha.c) await (await crm()).whatsappVerificado(ficha.c);
-      return error(motivo, r?.mensaje, 200, {
-        ...(r?.intentos_restantes != null ? { intentos_restantes: Number(r.intentos_restantes) } : {}),
-        ...(r?.intentos_agotados ? { intentos_agotados: true } : {}),
-        ...(r?.campo ? { campo: String(r.campo) } : {}),
-        ...(motivo === 'falta_correo' ? { whatsapp_verificado: true } : {}),
-      });
-    }
-
-    const datos = { nombre: ficha.n, negocio: ficha.g, whatsapp: ficha.t, correo: ficha.e };
-    if (r.estado === 'revision') {
-      if (cfg.escribirCrm) await (await crm()).pruebaEnRevision(ficha.c, datos, String(r.motivo || r.mensaje || 'revisión antifraude'), 'crear');
-      return json({ ok: true, estado: 'revision' });
-    }
-
-    const slug = String(r.tenant_slug || '');
-    const loginUrl = String(r.login_url || LOGIN_SACS5);
-    const magic = r.acceso?.magic_link ? String(r.acceso.magic_link) : null;
-    if (cfg.escribirCrm && ficha.c && slug) await (await crm()).pruebaCreada(ficha.c, slug, { vence: r.prueba_fin || r.vence || null });
-
-    // Sin enlace mágico, la contraseña se le muestra una vez y se le manda por correo.
-    let mostrarPassword: string | null = null;
-    if (!magic) {
-      mostrarPassword = password;
-      if (cfg.escribirCrm) await (await crm()).accesoPorCorreo(ficha.e, ficha.n, loginUrl, password);
-    }
-    // 'creando' = la cuenta ya existe y los productos se siembran en segundo plano:
-    // la página sigue consultando `estado` hasta 'creada' y entonces muestra el botón.
-    return json({
-      ok: true, estado: r.estado === 'creando' ? 'creando' : 'creada', tenant_slug: slug || null,
-      entrar_url: magic || loginUrl, login_url: loginUrl, correo: ficha.e,
-      ...(mostrarPassword ? { password: mostrarPassword } : {}),
-    });
+    return await crearCuenta(ficha.v, codigo, ficha, ctx, cfg, false);
   }
 
   // ── Paso 3: avance de la creación ───────────────────────────────────────
   const r = await llamarSacs5({ accion: 'estado', verificacion_id: ficha.v }, ctx, 10_000);
   return json(normalizarEstado(r));
 };
+
+const primerNombre = (n: string) => {
+  const p = (n || '').trim().split(/\s+/)[0] || '';
+  const base = p === p.toLowerCase() || p === p.toUpperCase() ? p.toLowerCase() : p;
+  return base.charAt(0).toUpperCase() + base.slice(1);
+};
+
+/**
+ * `crear` en sacs5 y lo que sigue (CRM, enlace mágico o contraseña). Lo usan el paso 2 (con la ficha del
+ * navegador) y el enlace del correo (`desdeEnlace`, sin ficha: el contacto se busca por la solicitud y, al
+ * terminar, se firma una ficha nueva para que el navegador siga el avance con `estado`).
+ */
+async function crearCuenta(
+  verificacionId: string, codigo: string, ficha: Ficha | null, ctx: Ctx, cfg: ReturnType<typeof config>, desdeEnlace: boolean,
+): Promise<Response> {
+  const password = generarPassword();
+  const r = await llamarSacs5({ accion: 'crear', verificacion_id: verificacionId, codigo, password }, ctx, 120_000);
+
+  // Por el enlace: quién es (CRM por la solicitud; en simulado, el simulador; si no, lo que diga sacs5).
+  let quien: { contactId: string | null; nombre: string; negocio: string; giro: string; whatsapp: string; correo: string } | null = ficha
+    ? { contactId: ficha.c, nombre: ficha.n, negocio: ficha.g, giro: ficha.gi, whatsapp: ficha.t, correo: ficha.e }
+    : null;
+  if (!quien) {
+    const deCrm = cfg.escribirCrm ? await (await crm()).contactoDeVerificacion(verificacionId, r?.correo ? String(r.correo) : null) : null;
+    const sim = cfg.simulado ? datosSimulados(verificacionId) : null;
+    const base = deCrm || (sim ? { contactId: null, ...sim } : null);
+    quien = {
+      contactId: base?.contactId || null,
+      nombre: base?.nombre || (r?.nombre ? String(r.nombre) : ''),
+      negocio: base?.negocio || '',
+      giro: base?.giro || '',
+      whatsapp: base?.whatsapp || '',
+      correo: base?.correo || (r?.correo ? String(r.correo) : ''),
+    };
+  }
+
+  if (!r?.ok) {
+    let motivo = String(r?.motivo || 'servicio');
+    if (desdeEnlace) {
+      if (motivo === 'vencido') {
+        // ¿Venció porque la cuenta ya se creó (pasó la ventana de 15 min)? Entonces solo falta entrar.
+        const est = await llamarSacs5({ accion: 'estado', verificacion_id: verificacionId }, ctx, 10_000);
+        if (est?.ok && est.estado === 'creada') return error('ya_creada');
+        if (est?.ok && est.estado === 'revision') return json({ ok: true, estado: 'revision' });
+        // Con sus datos se rellena el formulario para pedir otro código en un toque (no si agotó intentos).
+        const prefill = !r?.intentos_agotados && quien.correo
+          ? { nombre: quien.nombre, negocio: quien.negocio, giro: quien.giro, whatsapp: quien.whatsapp, correo: quien.correo }
+          : null;
+        return error('enlace_vencido', null, 200, prefill ? { prefill } : {});
+      }
+      if (motivo === 'codigo') motivo = 'enlace_viejo';
+      return error(motivo, r?.mensaje);
+    }
+    if (motivo === 'falta_correo' && cfg.escribirCrm && quien.contactId) await (await crm()).whatsappVerificado(quien.contactId);
+    return error(motivo, r?.mensaje, 200, {
+      ...(r?.intentos_restantes != null ? { intentos_restantes: Number(r.intentos_restantes) } : {}),
+      ...(r?.intentos_agotados ? { intentos_agotados: true } : {}),
+      ...(r?.campo ? { campo: String(r.campo) } : {}),
+      ...(motivo === 'falta_correo' ? { whatsapp_verificado: true } : {}),
+    });
+  }
+
+  const datos = { nombre: quien.nombre, negocio: quien.negocio, whatsapp: quien.whatsapp, correo: quien.correo };
+  if (r.estado === 'revision') {
+    if (cfg.escribirCrm) await (await crm()).pruebaEnRevision(quien.contactId, datos, String(r.motivo || r.mensaje || 'revisión antifraude'), 'crear');
+    return json({ ok: true, estado: 'revision' });
+  }
+
+  const slug = String(r.tenant_slug || '');
+  const loginUrl = String(r.login_url || LOGIN_SACS5);
+  const magic = r.acceso?.magic_link ? String(r.acceso.magic_link) : null;
+  if (cfg.escribirCrm && quien.contactId && slug) await (await crm()).pruebaCreada(quien.contactId, slug, { vence: r.prueba_fin || r.vence || null });
+
+  // Sin enlace mágico, la contraseña se le muestra una vez y se le manda por correo.
+  let mostrarPassword: string | null = null;
+  if (!magic) {
+    mostrarPassword = password;
+    if (cfg.escribirCrm && quien.correo) await (await crm()).accesoPorCorreo(quien.correo, quien.nombre, loginUrl, password);
+  }
+  // 'creando' = la cuenta ya existe y los productos se siembran en segundo plano:
+  // la página sigue consultando `estado` hasta 'creada' y entonces muestra el botón.
+  return json({
+    ok: true, estado: r.estado === 'creando' ? 'creando' : 'creada', tenant_slug: slug || null,
+    entrar_url: magic || loginUrl, login_url: loginUrl, correo: quien.correo,
+    ...(mostrarPassword ? { password: mostrarPassword } : {}),
+    ...(desdeEnlace ? {
+      // Ficha nueva para seguir el avance con `estado`, y lo justo para saludarlo.
+      ficha: firmarFicha({
+        v: verificacionId, c: quien.contactId, n: quien.nombre, g: quien.negocio, gi: quien.giro, t: quien.whatsapp, e: quien.correo,
+        x: Date.now() + 2 * 3_600_000,
+      }),
+      nombre: primerNombre(quien.nombre), negocio: quien.negocio, giro: quien.giro,
+      ...(cfg.simulado ? { simulado: true } : {}),
+    } : {}),
+  });
+}

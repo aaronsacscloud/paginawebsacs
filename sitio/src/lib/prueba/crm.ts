@@ -49,6 +49,8 @@ export type DatosRegistro = {
   nombre: string; negocio: string; giro: string; whatsapp: string; correo: string;
   huella: any; origen: any; ip: string; ua: string; ref?: string | null;
   atribucion: Atribucion | null; request: Request;
+  /** La solicitud de sacs5: con ella se encuentra el contacto cuando la persona vuelve por el enlace del correo. */
+  verificacionId?: string | null;
 };
 
 /**
@@ -78,6 +80,7 @@ export async function asegurarContacto(d: DatosRegistro, motivoSacs5?: string | 
     const registro = {
       cuando: new Date().toISOString(), ip: d.ip, huella: d.huella, origen: d.origen,
       ref: d.ref || null, negocio: d.negocio, giro: d.giro, motivo_sacs5: motivoSacs5 || null,
+      verificacion_id: d.verificacionId || null,
     };
 
     let contactId: string, companyId: string | null, nuevo = false;
@@ -200,6 +203,34 @@ export async function accesoPorCorreo(correo: string, nombre: string, loginUrl: 
     fromEmail: r.email, fromNombre: r.nombre, categorias: ['prueba_acceso'],
   }).catch((e: any) => ({ ok: false, error: String(e?.message || e) } as any));
   return !!res.ok;
+}
+
+// ── Enlace del correo: de la solicitud de sacs5 al contacto ─────────────
+export type ContactoPrueba = { contactId: string; nombre: string; negocio: string; giro: string; whatsapp: string; correo: string };
+
+/** El contacto de una solicitud: por la `verificacion_id` que guardó el paso 1 y, si no está (solicitud de antes de
+ *  guardarla), por el correo que devolvió sacs5. Solo lo usa `continuar` (la persona probó su correo con el enlace). */
+export async function contactoDeVerificacion(verificacionId: string, correo?: string | null): Promise<ContactoPrueba | null> {
+  try {
+    const campos = 'id, nombre, email, whatsapp, giro, propiedades, companies(nombre)';
+    let { data, error } = await supabase.from('contacts').select(campos).is('archived_at', null)
+      .eq('propiedades->prueba_registro->>verificacion_id', verificacionId).order('updated_at', { ascending: false }).limit(1).maybeSingle();
+    if (error) console.error('[prueba] contacto por solicitud:', error.message);
+    if (!data && correo) {
+      ({ data, error } = await supabase.from('contacts').select(campos).is('archived_at', null).eq('email', correo.toLowerCase()).limit(1).maybeSingle());
+      if (error) console.error('[prueba] contacto por correo:', error.message);
+    }
+    if (!data) return null;
+    const c: any = data;
+    const reg = c.propiedades?.prueba_registro || {};
+    return {
+      contactId: c.id, nombre: c.nombre || '', negocio: reg.negocio || c.companies?.nombre || '', giro: reg.giro || c.giro || '',
+      whatsapp: c.whatsapp || '', correo: c.email || correo || '',
+    };
+  } catch (e: any) {
+    console.error('[prueba] contactoDeVerificacion:', e?.message || e);
+    return null;
+  }
 }
 
 // ── Resultado de `crear` ──────────────────────────────────────────────────

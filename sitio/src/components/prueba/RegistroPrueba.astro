@@ -11,6 +11,11 @@
  *   3 Entra                → avance en vivo ({accion:'estado'}) y «Entrar a mi cuenta»
  * Más el estado «revisión» (antifraude de sacs5): Fernanda le escribe.
  *
+ * modo="continuar" (/prueba-gratis/continuar?r=…&c=…): llegó por el botón «Continuar mi registro» del
+ * correo (cerró la ventana o abrió el correo en otro equipo). Muestra «Confirmando tu registro…», llama
+ * {accion:'continuar', r, c} y sigue igual que el paso 3. Si el enlace venció, «Pedir un código nuevo»
+ * lleva a /prueba-gratis con sus datos ya escritos (sessionStorage `sacs_prueba_prefill`).
+ *
  * La contraseña NO se pide: la genera el servidor y el cliente entra por el
  * enlace mágico que devuelve sacs5. Es lo más corto para el cliente (cinco
  * campos y un código) y evita la causa nº 1 de abandono en el registro.
@@ -20,6 +25,10 @@
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import { businessSectors } from '../../data/navigation';
 
+interface Props { modo?: 'registro' | 'continuar' }
+const { modo = 'registro' } = Astro.props as Props;
+const continuar = modo === 'continuar';
+
 const giros = businessSectors
   .map((s) => ({ valor: s.href.split('/').filter(Boolean).pop() || '', label: s.label }))
   .filter((g) => g.valor);
@@ -28,26 +37,42 @@ const giroInicial = giros.some((g) => g.valor === giroUrl) ? giroUrl : '';
 ---
 
 <BaseLayout
-  title="Prueba Sacs 7 días gratis"
+  title={continuar ? 'Confirmando tu registro · Sacs' : 'Prueba Sacs 7 días gratis'}
   description="Crea tu cuenta de Sacs en 2 minutos, sin tarjeta. Sucursal, caja y productos de ejemplo listos, y AXO para guiarte."
   noindex={true}
 >
-<section class="pg-page">
+<section class="pg-page" id="pg-raiz" data-modo={modo}>
   <div class="pg-grid">
     <div class="pg-form-side">
       <div class="pg-inner">
         <a href="/" class="pg-logo" aria-label="Sacs — Inicio">Sacs</a>
 
         <ol class="pg-steps" aria-label="Pasos">
-          <li data-paso="1" class="activo"><span>1</span> Tus datos</li>
-          <li data-paso="2"><span>2</span> Confirma tu código</li>
+          <li data-paso="1" class:list={[continuar ? 'hecho' : 'activo']}><span>1</span> Tus datos</li>
+          <li data-paso="2" class:list={[continuar && 'activo']}><span>2</span> Confirma tu código</li>
           <li data-paso="3"><span>3</span> Entra</li>
         </ol>
 
         <div class="pg-sim" id="pg-sim" hidden>Modo simulado: no se crea nada de verdad.</div>
 
         <!-- PASO 1 -->
-        <form id="pg-paso-1" class="pg-panel" novalidate>
+        <!-- ENLACE DEL CORREO -->
+        <div id="pg-continuar" class="pg-panel" hidden={!continuar}>
+          <div class="pg-confirmando" id="pg-confirmando">
+            <span class="pg-anillo" aria-hidden="true"></span>
+            <h1 class="pg-title">Confirmando tu registro…</h1>
+            <p class="pg-sub">Estamos validando el enlace de tu correo. Toma unos segundos.</p>
+          </div>
+          <div class="pg-aviso" id="pg-continuar-falla" hidden>
+            <div class="pg-ic pg-ic-alerta" aria-hidden="true">!</div>
+            <h1 class="pg-title" id="pg-continuar-titulo">No pudimos continuar</h1>
+            <p class="pg-sub" id="pg-continuar-msj"></p>
+            <a class="pg-btn" id="pg-continuar-accion" href="/prueba-gratis">Pedir un código nuevo</a>
+            <a class="pg-link" id="pg-continuar-wa" href="https://wa.me/525593027234" target="_blank" rel="noopener">¿Necesitas ayuda? Escríbele a Fernanda por WhatsApp</a>
+          </div>
+        </div>
+
+        <form id="pg-paso-1" class="pg-panel" novalidate hidden={continuar}>
           <h1 class="pg-title">Prueba Sacs 7 días gratis</h1>
           <p class="pg-sub">Sin tarjeta. Tu cuenta queda lista para vender en 2 minutos.</p>
 
@@ -104,8 +129,11 @@ const giroInicial = giros.some((g) => g.valor === giroUrl) ? giroUrl : '';
 
         <!-- PASO 2 -->
         <form id="pg-paso-2" class="pg-panel" novalidate hidden>
+          <div class="pg-sobre" aria-hidden="true">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="m22 7-10 6L2 7"/></svg>
+          </div>
           <h1 class="pg-title" id="pg-titulo-2">Te mandamos un código</h1>
-          <p class="pg-sub">Escribe los 6 números que te llegaron a tu <b>correo</b> (revisa también spam o promociones).</p>
+          <p class="pg-sub">Escribe los 6 números que te llegaron a tu <b>correo</b>. Si no lo ves, revisa spam o promociones.</p>
           <p class="pg-wa-ok" id="pg-wa-ok" hidden>✓ WhatsApp confirmado</p>
 
           <div class="pg-codigo" id="pg-codigo">
@@ -114,6 +142,7 @@ const giroInicial = giros.some((g) => g.valor === giroUrl) ? giroUrl : '';
                 autocomplete={i === 0 ? 'one-time-code' : 'off'} data-i={i} />
             ))}
           </div>
+          <p class="pg-vence" id="pg-vence" hidden>El código vence en <b id="pg-vence-t">10:00</b></p>
 
           <div class="pg-error" id="pg-error-2" role="alert" hidden></div>
 
@@ -122,6 +151,11 @@ const giroInicial = giros.some((g) => g.valor === giroUrl) ? giroUrl : '';
           <div class="pg-reenviar">
             <button type="button" class="pg-link" id="pg-reenviar" disabled>Reenviar código en&nbsp;<b id="pg-cuenta">60</b>&nbsp;s</button>
             <span class="pg-mini" id="pg-quedan"></span>
+          </div>
+
+          <div class="pg-tip">
+            <b>¿Prefieres un clic?</b> El correo también trae el botón <b>«Continuar mi registro»</b>: funciona aunque cierres esta ventana o lo abras en tu celular.
+            <a class="pg-abrir-correo" id="pg-abrir-correo" href="https://mail.google.com/mail/u/0/#inbox" target="_blank" rel="noopener" hidden>Abrir mi correo →</a>
           </div>
           <button type="button" class="pg-link pg-volver" id="pg-volver">← Cambiar mis datos</button>
         </form>
@@ -236,6 +270,7 @@ const giroInicial = giros.some((g) => g.valor === giroUrl) ? giroUrl : '';
 
 .pg-error { font-size: 0.875rem; line-height: 1.45; color: #991b1b; background: #fef2f2; border: 1px solid #fecaca; border-radius: 10px; padding: 10px 12px; }
 .pg-error[hidden] { display: none; }
+.pg-error.pg-info { color: #1e3a8a; background: #EFF4FF; border-color: #C7D2FE; }
 .pg-error a { display: inline-block; margin-top: 8px; font-weight: 700; color: #0B7A43; }
 
 .pg-sello { font-size: 0.8rem; color: var(--color-text-secondary); margin: 4px 0 0; line-height: 1.45; }
@@ -257,6 +292,20 @@ const giroInicial = giros.some((g) => g.valor === giroUrl) ? giroUrl : '';
 .pg-title b { font-weight: 800; word-break: break-all; }
 .pg-volver { align-self: flex-start; color: var(--color-text-tertiary); font-weight: 500; }
 
+.pg-sobre { width: 52px; height: 52px; border-radius: 16px; background: #EFF4FF; color: #2563EB; display: flex; align-items: center; justify-content: center; }
+.pg-vence { margin: -4px 0 0; font-size: 0.85rem; color: var(--color-text-secondary); }
+.pg-vence[hidden] { display: none; }
+.pg-vence.tarde b { color: #b45309; }
+.pg-tip { font-size: 0.85rem; line-height: 1.5; color: var(--color-text-secondary); background: #F4F6FC; border: 1px solid #E0E7FF; border-radius: 12px; padding: 12px 14px; }
+.pg-tip b { color: var(--color-text-primary); }
+.pg-abrir-correo { display: inline-block; margin-top: 6px; font-weight: 700; color: #2563EB; text-decoration: none; }
+.pg-abrir-correo[hidden] { display: none; }
+.pg-confirmando, .pg-aviso { display: flex; flex-direction: column; align-items: flex-start; gap: 14px; }
+.pg-confirmando[hidden], .pg-aviso[hidden] { display: none; }
+.pg-anillo { width: 44px; height: 44px; border-radius: 50%; border: 4px solid #E5E7EB; border-top-color: #2563EB; animation: pg-gira 0.9s linear infinite; box-sizing: border-box; }
+.pg-ic.pg-ic-alerta { background: #FEF3C7; color: #B45309; }
+.pg-aviso .pg-btn { align-self: stretch; }
+.pg-aviso .pg-btn[hidden], .pg-aviso .pg-link[hidden] { display: none; }
 .pg-avance { list-style: none; padding: 0; margin: 4px 0; display: grid; gap: 12px; }
 .pg-avance li { display: flex; align-items: center; gap: 10px; font-size: 0.95rem; color: var(--color-text-tertiary); transition: color 0.3s; }
 .pg-avance li i { width: 22px; height: 22px; flex: none; border-radius: 50%; border: 2px solid var(--color-border); border-top-color: var(--color-primary); animation: pg-gira 0.9s linear infinite; box-sizing: border-box; }
@@ -292,7 +341,16 @@ const giroInicial = giros.some((g) => g.valor === giroUrl) ? giroUrl : '';
   const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
   const WA_VENTAS = 'https://wa.me/525593027234?text=' + encodeURIComponent('Hola, me registré para la prueba gratis de Sacs.');
 
-  const paneles = ['pg-paso-1', 'pg-paso-2', 'pg-paso-3', 'pg-revision'];
+  const paneles = ['pg-continuar', 'pg-paso-1', 'pg-paso-2', 'pg-paso-3', 'pg-revision'];
+  const modo = $('pg-raiz').dataset.modo || 'registro';
+  const PREFILL = 'sacs_prueba_prefill';
+  const primerNombre = (n: string) => {
+    const p = (n || '').trim().split(/\s+/)[0] || '';
+    const base = p === p.toLowerCase() || p === p.toUpperCase() ? p.toLowerCase() : p;
+    return base.charAt(0).toUpperCase() + base.slice(1);
+  };
+  const giroTexto = (valor: string) =>
+    Array.from(($('pg-giro') as HTMLSelectElement).options).find((o) => o.value === valor && valor)?.textContent?.trim() || '';
   function mostrar(id: string, paso: number) {
     for (const p of paneles) $(p).hidden = p !== id;
     document.querySelectorAll<HTMLElement>('.pg-steps li').forEach((li) => {
@@ -305,6 +363,7 @@ const giroInicial = giros.some((g) => g.valor === giroUrl) ? giroUrl : '';
 
   function errorEn(n: number, r: { mensaje?: string; accion?: { texto: string; url: string } } | null) {
     const box = $(`pg-error-${n}`);
+    box.classList.remove('pg-info');
     if (!r) { box.hidden = true; box.textContent = ''; return; }
     box.textContent = r.mensaje || 'Algo salió mal. Intenta de nuevo.';
     if (r.accion?.url) {
@@ -457,9 +516,47 @@ const giroInicial = giros.some((g) => g.valor === giroUrl) ? giroUrl : '';
       ? `Te ${reenviosQuedan === 1 ? 'queda 1 reenvío' : `quedan ${reenviosQuedan} reenvíos`}` : '';
     cajas.forEach((c) => (c.value = ''));
     errorEn(2, null);
+    abrirCorreo(datos.correo);
+    arrancarVence(r.vence_en);
     mostrar('pg-paso-2', 2);
     setTimeout(() => cajas[0].focus(), 50);
     arrancarReloj();
+  }
+
+  // Atajo a la bandeja según el dominio del correo (solo los grandes; los demás no llevan botón).
+  function abrirCorreo(correo: string) {
+    const dom = (correo.split('@')[1] || '').toLowerCase();
+    const url = /^(gmail|googlemail)\./.test(dom) ? 'https://mail.google.com/mail/u/0/#search/from%3Asacscloud.com'
+      : /^(outlook|hotmail|live|msn)\./.test(dom) ? 'https://outlook.live.com/mail/0/'
+      : /^(yahoo|ymail)\./.test(dom) ? 'https://mail.yahoo.com/'
+      : /^(icloud|me|mac)\./.test(dom) ? 'https://www.icloud.com/mail' : '';
+    const a = $<HTMLAnchorElement>('pg-abrir-correo');
+    a.hidden = !url;
+    if (url) a.href = url;
+  }
+
+  // Cuenta regresiva de los 10 minutos del código (la marca sacs5 en `vence_en`).
+  let relojVence: number | undefined;
+  function arrancarVence(venceEn?: string | null) {
+    clearInterval(relojVence);
+    const fin = venceEn ? Date.parse(venceEn) : Date.now() + 10 * 60_000;
+    const caja = $('pg-vence');
+    const pinta = () => {
+      const ms = fin - Date.now();
+      if (ms <= 0) {
+        clearInterval(relojVence);
+        caja.textContent = 'El código ya venció. Pide uno nuevo con «Reenviar código».';
+        caja.classList.add('tarde');
+        habilitarReenvio();
+        return;
+      }
+      const m = Math.floor(ms / 60_000), sg = Math.floor((ms % 60_000) / 1000);
+      caja.innerHTML = `El código vence en <b>${m}:${String(sg).padStart(2, '0')}</b>`;
+      caja.classList.toggle('tarde', ms < 120_000);
+    };
+    caja.hidden = !Number.isFinite(fin);
+    pinta();
+    relojVence = window.setInterval(pinta, 1000);
   }
 
   function habilitarReenvio() {
@@ -578,8 +675,9 @@ const giroInicial = giros.some((g) => g.valor === giroUrl) ? giroUrl : '';
   const marcar = (p: string, ok: boolean) => document.querySelector(`.pg-avance li[data-p="${p}"]`)?.classList.toggle('ok', ok);
 
   function entrarPaso3() {
-    const giroTxt = ($('pg-giro') as HTMLSelectElement).selectedOptions[0]?.textContent?.trim() || '';
-    $('pg-txt-productos').textContent = datos.giro && datos.giro !== 'otro' ? `Cargando productos de ejemplo de ${giroTxt.toLowerCase()}` : 'Cargando productos de ejemplo';
+    clearInterval(relojVence);
+    const giroTxt = giroTexto(datos.giro);
+    $('pg-txt-productos').textContent = giroTxt && datos.giro !== 'otro' ? `Cargando productos de ejemplo de ${giroTxt.toLowerCase()}` : 'Cargando productos de ejemplo';
     ['sucursal', 'productos', 'axo'].forEach((p) => marcar(p, false));
     mostrar('pg-paso-3', 3);
     clearInterval(sondeo);
@@ -617,8 +715,11 @@ const giroInicial = giros.some((g) => g.valor === giroUrl) ? giroUrl : '';
     const pasos = ['sucursal', 'productos', 'axo'];
     pasos.forEach((p, k) => setTimeout(() => marcar(p, true), 250 * k));
     setTimeout(() => {
-      $('pg-titulo-3').textContent = `¡Listo, ${(datos.nombre || '').split(' ')[0]}! Tu cuenta está creada`;
-      $('pg-sub-3').textContent = `${datos.negocio} ya tiene su sucursal, su caja y productos de ejemplo para practicar.`;
+      const quien = primerNombre(datos.nombre || '');
+      $('pg-titulo-3').textContent = quien ? `¡Listo, ${quien}! Tu cuenta está creada` : '¡Listo! Tu cuenta está creada';
+      $('pg-sub-3').textContent = datos.negocio
+        ? `${datos.negocio} ya tiene su sucursal, su caja y productos de ejemplo para practicar.`
+        : 'Tu negocio ya tiene su sucursal, su caja y productos de ejemplo para practicar.';
       const a = $<HTMLAnchorElement>('pg-entrar');
       a.href = r.entrar_url || r.login_url;
       a.hidden = false;
@@ -635,8 +736,79 @@ const giroInicial = giros.some((g) => g.valor === giroUrl) ? giroUrl : '';
 
   function enRevision() {
     clearInterval(reloj);
+    clearInterval(relojVence);
     detenerAvance();
     $<HTMLAnchorElement>('pg-wa-revision').href = WA_VENTAS;
     mostrar('pg-revision', 3);
   }
+
+  // ── Volvió a /prueba-gratis desde un enlace vencido: sus datos ya escritos ──
+  function rellenar() {
+    let p: any = null;
+    try { p = JSON.parse(sessionStorage.getItem(PREFILL) || 'null'); sessionStorage.removeItem(PREFILL); } catch { p = null; }
+    if (!p || typeof p !== 'object') return;
+    const pon = (id: string, v: unknown) => { if (typeof v === 'string' && v) ($(id) as HTMLInputElement).value = v; };
+    pon('pg-nombre', p.nombre); pon('pg-negocio', p.negocio); pon('pg-correo', p.correo);
+    if (p.giro && giroTexto(p.giro)) ($('pg-giro') as HTMLSelectElement).value = p.giro;
+    const tel = String(p.whatsapp || '').replace(/[^\d+]/g, '');
+    const lada = Array.from(($('pg-lada') as HTMLSelectElement).options).map((o) => o.value)
+      .sort((a, b) => b.length - a.length).find((l) => tel.startsWith(l));
+    if (lada) {
+      ($('pg-lada') as HTMLSelectElement).value = lada;
+      let num = tel.slice(lada.length);
+      if (lada === '+52' && num.length === 11 && num.startsWith('1')) num = num.slice(1);
+      pon('pg-whatsapp', num);
+    }
+    const aviso = $('pg-error-1');
+    aviso.textContent = 'Ya escribimos tus datos. Revísalos y toca «Enviarme el código» para recibir uno nuevo.';
+    aviso.classList.add('pg-info');
+    aviso.hidden = false;
+  }
+
+  // ── Llegó por el botón «Continuar mi registro» del correo ──
+  async function continuarDesdeCorreo() {
+    const q = new URLSearchParams(location.search);
+    const r = q.get('r') || '';
+    const c = q.get('c') || '';
+    // El código no se queda en la barra, el historial ni el Referer del siguiente clic.
+    try { history.replaceState(null, '', location.pathname); } catch {}
+    const res = await api({ accion: 'continuar', r, c });
+    if (res.simulado) $('pg-sim').hidden = false;
+    if (res.ok) {
+      ficha = res.ficha || '';
+      datos = { nombre: res.nombre || '', negocio: res.negocio || '', giro: res.giro || '', correo: res.correo || '' };
+      if (res.estado === 'revision') return enRevision();
+      entrarPaso3();
+      if (res.estado === 'creando') return esperarCreada(res);
+      return terminar(res);
+    }
+    // Falló: un aviso amable con su salida.
+    $('pg-confirmando').hidden = true;
+    const titulos: Record<string, string> = {
+      enlace_vencido: 'Este enlace ya venció', enlace_viejo: 'Este enlace ya no sirve', enlace_invalido: 'El enlace está incompleto',
+      ya_creada: 'Tu cuenta ya está creada', ya_tiene_cuenta: 'Ya tienes una cuenta', limite: 'Hagámoslo juntos',
+    };
+    $('pg-continuar-titulo').textContent = titulos[res.motivo] || 'No pudimos continuar';
+    $('pg-continuar-msj').textContent = res.mensaje || 'Algo salió mal. Intenta de nuevo en un momento.';
+    const a = $<HTMLAnchorElement>('pg-continuar-accion');
+    const wa = $<HTMLAnchorElement>('pg-continuar-wa');
+    if (res.accion?.url) {
+      a.href = res.accion.url;
+      a.textContent = res.accion.texto;
+      const externo = /^https?:/.test(res.accion.url);
+      if (externo) { a.target = '_blank'; a.rel = 'noopener'; }
+      if (res.accion.url.startsWith('https://wa.me/')) wa.hidden = true;
+    } else {
+      a.href = '/prueba-gratis';
+      a.textContent = 'Pedir un código nuevo';
+    }
+    if (res.motivo === 'ya_creada' || res.motivo === 'ya_tiene_cuenta') a.classList.add('pg-btn-entrar');
+    if (res.prefill) {
+      a.addEventListener('click', () => { try { sessionStorage.setItem(PREFILL, JSON.stringify(res.prefill)); } catch {} });
+    }
+    $('pg-continuar-falla').hidden = false;
+  }
+
+  if (modo === 'continuar') continuarDesdeCorreo();
+  else rellenar();
 </script>

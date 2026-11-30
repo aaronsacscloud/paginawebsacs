@@ -1,0 +1,15 @@
+---
+// /prueba-gratis/continuar?r=<verificacion_id>&c=<código> — el botón «Continuar mi registro» del correo
+// del código (sacs5 registro-prueba, «Enlace del correo» del contrato). Termina el registro aunque la
+// persona haya cerrado la ventana o abra el correo en otro equipo: mismo formulario, en modo «continuar».
+// Sin el registro automático prendido, lleva a /prueba-gratis (que manda a WhatsApp).
+import RegistroPrueba from '../../components/prueba/RegistroPrueba.astro';
+import { pruebaAutoActiva } from '../../lib/prueba/registro';
+export const prerender = false;
+
+if (!pruebaAutoActiva()) return Astro.redirect('/prueba-gratis', 302);
+// El código viaja en la URL: que no lo guarde ningún caché intermedio.
+Astro.response.headers.set('Cache-Control', 'no-store');
+Astro.response.headers.set('Referrer-Policy', 'no-referrer');
+---
+<RegistroPrueba modo="continuar" />

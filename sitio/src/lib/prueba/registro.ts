@@ -18,6 +18,8 @@
  *     → SOLO el código del correo crea: {ok:true, estado:'creada'|'creando'|'revision', tenant_slug, login_url, prueba_fin, acceso}
  *       con el de WhatsApp → {ok:false, motivo:'falta_correo'}; además codigo | vencido | ya_tiene_cuenta | datos
  *   {accion:'estado', verificacion_id} → {ok, estado, pasos:{sucursal, productos, axo}}
+ *   Enlace del correo (sacs5 «Enlace del correo»): /prueba-gratis/continuar?r=<verificacion_id>&c=<código del correo>.
+ *     La página llama `crear` con ese par (sin ficha: el par ya prueba el correo). `crear` trae además `nombre` y `correo`.
  *   {accion:'cuenta', tenant_slug} → {ok, negocio, estado:'activa'|'vencida'|'convertida', fin, nombre, correo}   (lote 3)
  *   {accion:'convertir', tenant_slug, referencia, plan, ciclo, monto, moneda, pasarela}
  *     → {ok, resultado:'convertida'|'ya_convertida'|'sin_prueba', desbloqueada, axo_plan, repetida?}  (lote 3, ver lib/prueba/pago.ts)
@@ -85,6 +87,13 @@ export function limiteLocal(ip: string, accion: string): boolean {
   golpes.set(clave, lista);
   if (golpes.size > 5000) for (const [k, l] of golpes) if (!l.some(t => ahora - t < 3_600_000)) golpes.delete(k);
   return false;
+}
+
+// ── Enlace del correo: ¿la `r` tiene forma de solicitud? ───────────────────
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export function verificacionValida(r: unknown): r is string {
+  if (typeof r !== 'string') return false;
+  return UUID.test(r) || (config().simulado && /^sim_[0-9a-f]{12}$/.test(r));
 }
 
 // ── Ficha firmada: lo que el navegador guarda entre el paso 1 y el 2 ──────
@@ -195,9 +204,10 @@ export async function llamarSacs5(body: Record<string, any>, ctx: Ctx, timeoutMs
 //   «limite» → limite · «yatuvo» → ya_tuvo_prueba · «enrevision» → revision en `codigo`
 //   «revision» → `crear` responde estado 'revision' · «cuenta» → `crear` responde ya_tiene_cuenta
 //   «lento» → `crear` responde estado 'creando' y `estado` termina a los 3 s
+//   «vencido» → `crear` responde vencido (para probar el enlace del correo vencido)
 const SIM_CORREO = '123456';
 const SIM_WHATSAPP = '654321';
-type SimVer = { correo: string; whatsapp: string; negocio: string; reenvios: number; intentos: number; creada?: number; inicio?: number; whatsappOk?: boolean };
+type SimVer = { correo: string; whatsapp: string; negocio: string; nombre?: string; giro?: string; reenvios: number; intentos: number; creada?: number; inicio?: number; whatsappOk?: boolean };
 const simVerificaciones = new Map<string, SimVer>();
 
 function slugDe(s: string) {
@@ -225,7 +235,7 @@ async function simular(b: Record<string, any>, ctx: Ctx): Promise<any> {
       }
     }
     const id = 'sim_' + crypto.randomBytes(6).toString('hex');
-    simVerificaciones.set(id, { correo, whatsapp, negocio: String(b.negocio || ''), reenvios: 0, intentos: 5 });
+    simVerificaciones.set(id, { correo, whatsapp, negocio: String(b.negocio || ''), nombre: String(b.nombre || ''), giro: String(b.giro || ''), reenvios: 0, intentos: 5 });
     return { ok: true, verificacion_id: id, vence_en: new Date(Date.now() + 10 * 60_000).toISOString(), correo_enviado: true, codigo: SIM_WHATSAPP };
   }
   if (b.accion === 'crear') {
@@ -233,6 +243,7 @@ async function simular(b: Record<string, any>, ctx: Ctx): Promise<any> {
     if (!v) return { ok: false, motivo: 'vencido', mensaje: 'Tu código ya venció. Pide uno nuevo.' };
     if (v.intentos <= 0) return { ok: false, motivo: 'vencido', intentos_agotados: true, mensaje: 'Se acabaron los intentos. Pide un código nuevo.' };
     const cod = String(b.codigo || '');
+    if (v.correo.includes('vencido') && !v.creada) return { ok: false, motivo: 'vencido', mensaje: 'El código ya venció. Pide uno nuevo.' };
     if (cod === SIM_WHATSAPP && !v.creada) { v.whatsappOk = true; return { ok: false, motivo: 'falta_correo', mensaje: 'Ese es el código de WhatsApp. Escribe el que te llegó a tu correo.' }; }
     if (cod !== SIM_CORREO) {
       v.intentos -= 1;
@@ -242,20 +253,21 @@ async function simular(b: Record<string, any>, ctx: Ctx): Promise<any> {
     const slug = slugDe(v.negocio);
     const fin = new Date(Date.now() + 7 * 86_400_000).toISOString();
     const acceso = { magic_link: `https://sacs5.sacscloud.com/#simulado=${slug}` };
+    const quien = { nombre: v.nombre || null, correo: v.correo };
     if (v.creada) {
       if (Date.now() - v.creada > 15 * 60_000) return { ok: false, motivo: 'vencido', mensaje: 'Tu cuenta ya está creada. Entra con tu correo.' };
-      return { ok: true, estado: 'creada', tenant_slug: slug, login_url: 'https://sacs5.sacscloud.com', prueba_fin: fin, productos_demo: 12, acceso };
+      return { ok: true, estado: 'creada', tenant_slug: slug, login_url: 'https://sacs5.sacscloud.com', prueba_fin: fin, productos_demo: 12, acceso, ...quien };
     }
     if (v.correo.includes('cuenta')) return { ok: false, motivo: 'ya_tiene_cuenta', mensaje: 'Ese correo ya tiene una cuenta de Sacs.' };
-    if (v.correo.includes('revision')) return { ok: true, estado: 'revision', mensaje: 'Revisamos tu registro y te escribimos pronto.' };
+    if (v.correo.includes('revision')) return { ok: true, estado: 'revision', mensaje: 'Revisamos tu registro y te escribimos pronto.', ...quien };
     v.inicio = Date.now();
     if (v.correo.includes('lento')) {
       v.creada = Date.now();
-      return { ok: true, estado: 'creando', tenant_slug: slug, login_url: 'https://sacs5.sacscloud.com', prueba_fin: fin, acceso };
+      return { ok: true, estado: 'creando', tenant_slug: slug, login_url: 'https://sacs5.sacscloud.com', prueba_fin: fin, acceso, ...quien };
     }
     await espera(3000);
     v.creada = Date.now();
-    return { ok: true, estado: 'creada', tenant_slug: slug, login_url: 'https://sacs5.sacscloud.com', prueba_fin: fin, productos_demo: 12, acceso };
+    return { ok: true, estado: 'creada', tenant_slug: slug, login_url: 'https://sacs5.sacscloud.com', prueba_fin: fin, productos_demo: 12, acceso, ...quien };
   }
   if (b.accion === 'estado') {
     const v = simVerificaciones.get(String(b.verificacion_id));
@@ -296,6 +308,12 @@ async function simular(b: Record<string, any>, ctx: Ctx): Promise<any> {
   return { ok: false, motivo: 'datos', mensaje: 'Acción desconocida.' };
 }
 const simConvertidas = new Map<string, string>();
+
+/** Simulador: los datos de una solicitud, para rellenar el formulario cuando el enlace del correo ya venció. */
+export function datosSimulados(id: string): { nombre: string; negocio: string; giro: string; whatsapp: string; correo: string } | null {
+  const v = simVerificaciones.get(id);
+  return v ? { nombre: v.nombre || '', negocio: v.negocio, giro: v.giro || '', whatsapp: v.whatsapp ? '+' + v.whatsapp : '', correo: v.correo } : null;
+}
 const simPagos = new Map<string, any>();
 
 /** El avance de `estado`, en una forma que la página entiende venga como venga. */
