@@ -168,7 +168,7 @@ export async function codigoPorWhatsApp(telefono: string, codigo: string): Promi
 
 const REMITENTE = () => ({
   email: String((import.meta as any).env?.PRUEBA_CORREO_REMITENTE || process.env.PRUEBA_CORREO_REMITENTE || 'fernanda@news.sacscloud.com').trim(),
-  nombre: 'Fernanda de Sacscloud',
+  nombre: 'Fernanda de Sacs',
 });
 
 const plantillaCorreo = (titulo: string, cuerpoHtml: string) => `

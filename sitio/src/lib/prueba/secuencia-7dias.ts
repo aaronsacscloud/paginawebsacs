@@ -168,8 +168,8 @@ export const SECUENCIA_7DIAS = {
     incluir_fuentes: [FUENTE_PRUEBA_WEB],
     avance: 'sacs5',
     solo_aprobadas: true,
-    // los correos salen como «Fernanda de Sacscloud» (mismo dominio verificado del inquilino; si no, el del inquilino)
-    remitente_nombre: 'Fernanda de Sacscloud',
+    // los correos salen como «Fernanda de Sacs» (corto: Gmail cortaba «Sacscloud») (mismo dominio verificado del inquilino; si no, el del inquilino)
+    remitente_nombre: 'Fernanda de Sacs',
     remitente_email: 'fernanda@news.sacscloud.com',
     salir_al_convertir: true,
     pasos_cond: Object.fromEntries(
