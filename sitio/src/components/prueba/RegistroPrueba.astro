@@ -1,0 +1,584 @@
+---
+/**
+ * Formulario de PRUEBA GRATIS AUTOMÁTICA (7 días) — se muestra en /prueba-gratis
+ * cuando PRUEBA_GRATIS_AUTO=1.
+ *
+ * Tres pasos, como las maquetas aprobadas:
+ *   1 Tus datos            → POST /api/prueba/registro {accion:'codigo'}
+ *   2 Confirma tu WhatsApp → {accion:'crear'} con el código de 6 números
+ *   3 Entra                → avance en vivo ({accion:'estado'}) y «Entrar a mi cuenta»
+ * Más el estado «revisión» (antifraude de sacs5): Fernanda le escribe.
+ *
+ * La contraseña NO se pide: la genera el servidor y el cliente entra por el
+ * enlace mágico que devuelve sacs5. Es lo más corto para el cliente (cinco
+ * campos y un código) y evita la causa nº 1 de abandono en el registro.
+ * Si sacs5 no diera enlace mágico, la contraseña se muestra una vez aquí y
+ * se le manda por correo.
+ */
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { businessSectors } from '../../data/navigation';
+
+const giros = businessSectors
+  .map((s) => ({ valor: s.href.split('/').filter(Boolean).pop() || '', label: s.label }))
+  .filter((g) => g.valor);
+const giroUrl = (Astro.url.searchParams.get('giro') || '').trim();
+const giroInicial = giros.some((g) => g.valor === giroUrl) ? giroUrl : '';
+---
+
+<BaseLayout
+  title="Prueba Sacs 7 días gratis"
+  description="Crea tu cuenta de Sacs en 2 minutos, sin tarjeta. Sucursal, caja y productos de ejemplo listos, y AXO para guiarte."
+  noindex={true}
+>
+<section class="pg-page">
+  <div class="pg-grid">
+    <div class="pg-form-side">
+      <div class="pg-inner">
+        <a href="/" class="pg-logo" aria-label="Sacs — Inicio">Sacs</a>
+
+        <ol class="pg-steps" aria-label="Pasos">
+          <li data-paso="1" class="activo"><span>1</span> Tus datos</li>
+          <li data-paso="2"><span>2</span> Confirma tu WhatsApp</li>
+          <li data-paso="3"><span>3</span> Entra</li>
+        </ol>
+
+        <div class="pg-sim" id="pg-sim" hidden>Modo simulado: no se crea nada de verdad.</div>
+
+        <!-- PASO 1 -->
+        <form id="pg-paso-1" class="pg-panel" novalidate>
+          <h1 class="pg-title">Prueba Sacs 7 días gratis</h1>
+          <p class="pg-sub">Sin tarjeta. Tu cuenta queda lista para vender en 2 minutos.</p>
+
+          <div class="pg-field">
+            <label for="pg-nombre">Tu nombre</label>
+            <input id="pg-nombre" name="nombre" type="text" autocomplete="name" placeholder="Ej. Angela Ruiz" maxlength="80" required />
+          </div>
+          <div class="pg-field">
+            <label for="pg-negocio">Nombre de tu negocio</label>
+            <input id="pg-negocio" name="negocio" type="text" autocomplete="organization" placeholder="Ej. Boutique Lunaria" maxlength="80" required />
+          </div>
+          <div class="pg-field">
+            <label for="pg-giro">Giro</label>
+            <select id="pg-giro" name="giro" required>
+              <option value="" disabled selected={!giroInicial}>Elige tu giro</option>
+              {giros.map((g) => <option value={g.valor} selected={g.valor === giroInicial}>{g.label}</option>)}
+              <option value="otro">Otro</option>
+            </select>
+          </div>
+          <div class="pg-field">
+            <label for="pg-whatsapp">WhatsApp</label>
+            <div class="pg-tel">
+              <select id="pg-lada" aria-label="Lada del país">
+                <option value="+52" selected>🇲🇽 +52</option>
+                <option value="+1">🇺🇸 +1</option>
+                <option value="+57">🇨🇴 +57</option>
+                <option value="+54">🇦🇷 +54</option>
+                <option value="+56">🇨🇱 +56</option>
+                <option value="+51">🇵🇪 +51</option>
+                <option value="+593">🇪🇨 +593</option>
+                <option value="+502">🇬🇹 +502</option>
+                <option value="+34">🇪🇸 +34</option>
+              </select>
+              <input id="pg-whatsapp" name="whatsapp" type="tel" inputmode="tel" autocomplete="tel-national" placeholder="55 1234 5678" maxlength="20" required />
+            </div>
+          </div>
+          <div class="pg-field">
+            <label for="pg-correo">Correo</label>
+            <input id="pg-correo" name="correo" type="email" autocomplete="email" placeholder="tu@negocio.com" maxlength="120" required />
+          </div>
+          <!-- Trampa para bots: una persona no la ve ni la llena. -->
+          <div class="pg-trampa" aria-hidden="true">
+            <label for="pg-empresa-web">No llenar</label>
+            <input id="pg-empresa-web" name="empresa_web" type="text" tabindex="-1" autocomplete="off" />
+          </div>
+
+          <div class="pg-error" id="pg-error-1" role="alert" hidden></div>
+
+          <button type="submit" class="pg-btn" id="pg-enviar">Enviarme el código</button>
+
+          <p class="pg-sello"><span class="pg-estrellas" aria-hidden="true">★★★★★</span> 4.8 en Google · Las marcas con mayor crecimiento del país confían en Sacs</p>
+          <p class="pg-legal">Al continuar aceptas los <a href="/terminos" target="_blank">Términos</a> y el <a href="/privacidad" target="_blank">Aviso de privacidad</a>.</p>
+        </form>
+
+        <!-- PASO 2 -->
+        <form id="pg-paso-2" class="pg-panel" novalidate hidden>
+          <h1 class="pg-title">Te mandamos un código <span id="pg-destino-txt"></span></h1>
+          <p class="pg-sub" id="pg-via-txt">Escribe los 6 números que te llegaron.</p>
+
+          <div class="pg-codigo" id="pg-codigo">
+            {[0, 1, 2, 3, 4, 5].map((i) => (
+              <input type="text" inputmode="numeric" pattern="[0-9]*" maxlength="1" aria-label={`Número ${i + 1} del código`}
+                autocomplete={i === 0 ? 'one-time-code' : 'off'} data-i={i} />
+            ))}
+          </div>
+
+          <div class="pg-error" id="pg-error-2" role="alert" hidden></div>
+
+          <button type="submit" class="pg-btn" id="pg-crear">Crear mi cuenta</button>
+
+          <div class="pg-reenviar">
+            <button type="button" class="pg-link" id="pg-reenviar" disabled>Reenviar código en&nbsp;<b id="pg-cuenta">60</b>&nbsp;s</button>
+            <button type="button" class="pg-link" id="pg-por-correo">Mándamelo por correo</button>
+          </div>
+          <button type="button" class="pg-link pg-volver" id="pg-volver">← Cambiar mis datos</button>
+        </form>
+
+        <!-- PASO 3 -->
+        <div id="pg-paso-3" class="pg-panel" hidden>
+          <h1 class="pg-title" id="pg-titulo-3">Creando tu cuenta…</h1>
+          <p class="pg-sub" id="pg-sub-3">Esto tarda menos de un minuto. No cierres esta ventana.</p>
+          <ul class="pg-avance">
+            <li data-p="sucursal"><i></i>Creando tu sucursal y tu caja</li>
+            <li data-p="productos"><i></i><span id="pg-txt-productos">Cargando productos de ejemplo</span></li>
+            <li data-p="axo"><i></i>Preparando a AXO para recibirte</li>
+          </ul>
+          <div class="pg-error" id="pg-error-3" role="alert" hidden></div>
+          <div class="pg-pass" id="pg-pass" hidden>
+            <p>Tu usuario es <b id="pg-pass-correo"></b> y tu contraseña:</p>
+            <code id="pg-pass-valor"></code>
+            <p class="pg-mini">También te la mandamos por correo. Cámbiala al entrar.</p>
+          </div>
+          <a class="pg-btn pg-btn-entrar" id="pg-entrar" href="#" hidden>Entrar a mi cuenta</a>
+          <p class="pg-mini" id="pg-axo-nota" hidden>Al entrar, AXO te recibe y te guía paso a paso. Tienes 7 días con AXO ilimitado.</p>
+        </div>
+
+        <!-- REVISIÓN -->
+        <div id="pg-revision" class="pg-panel pg-centro" hidden>
+          <div class="pg-ic" aria-hidden="true">✓</div>
+          <h1 class="pg-title">Recibimos tu registro</h1>
+          <p class="pg-sub">Fernanda de ventas te escribe en unos minutos para activar tu prueba.</p>
+          <p class="pg-mini">Si quieres adelantarte, escríbele tú:</p>
+          <a class="pg-btn pg-btn-wa" id="pg-wa-revision" href="#" target="_blank" rel="noopener">Escribir por WhatsApp</a>
+        </div>
+      </div>
+    </div>
+
+    <aside class="pg-visual">
+      <div class="pg-visual-in">
+        <h2>Tu tienda lista para vender hoy</h2>
+        <p class="pg-visual-desc">Al terminar el registro ya tienes:</p>
+        <ul class="pg-incluye">
+          <li><b>Tu sucursal y tu caja</b> configuradas, con formas de pago e impuestos.</li>
+          <li><b>Productos de ejemplo</b> con existencias para que practiques tu primera venta.</li>
+          <li><b>AXO ilimitado los 7 días:</b> te guía y da de alta tus productos por ti.</li>
+          <li><b>Sin tarjeta.</b> Si te gusta, contratas; tus datos se quedan.</li>
+        </ul>
+        <div class="pg-visual-sello">
+          <span class="pg-estrellas">★★★★★</span>
+          <span><b>4.8 en Google</b> · Las marcas con mayor crecimiento del país confían en Sacs</span>
+        </div>
+      </div>
+    </aside>
+  </div>
+</section>
+</BaseLayout>
+
+<style>
+:global(nav), :global(.nav), :global(header), :global(footer), :global(.final-cta), :global(.whatsapp-float), :global(.wa-bar) { display: none !important; }
+
+.pg-page { min-height: 100vh; background: #fff; text-align: left; }
+.pg-grid { display: grid; grid-template-columns: 1fr; min-height: 100vh; }
+@media (min-width: 1024px) { .pg-grid { grid-template-columns: 1fr 1fr; } }
+
+.pg-form-side { display: flex; justify-content: center; align-items: flex-start; padding: 28px 16px 40px; }
+@media (min-width: 1024px) { .pg-form-side { align-items: center; padding: 48px 32px; } }
+.pg-inner { width: 100%; max-width: 440px; }
+
+.pg-logo { display: inline-block; font-family: var(--font-logo); font-size: 1.75rem; font-weight: 700; color: var(--color-text-primary); text-decoration: none; margin-bottom: 20px; }
+
+.pg-steps { list-style: none; display: flex; flex-wrap: wrap; gap: 6px 14px; padding: 0; margin: 0 0 20px; font-size: 0.78rem; color: var(--color-text-tertiary); }
+.pg-steps li { display: flex; align-items: center; gap: 6px; }
+.pg-steps li span { width: 20px; height: 20px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 0.7rem; font-weight: 700; background: #f1f2f4; color: var(--color-text-tertiary); }
+.pg-steps li.activo { color: var(--color-text-primary); font-weight: 700; }
+.pg-steps li.activo span { background: var(--color-text-primary); color: #fff; }
+.pg-steps li.hecho span { background: var(--color-secondary); color: #fff; }
+
+.pg-sim { font-size: 0.75rem; font-weight: 600; color: #92400e; background: #fef3c7; border-radius: 8px; padding: 6px 10px; margin-bottom: 14px; }
+
+.pg-panel { display: flex; flex-direction: column; gap: 14px; }
+.pg-panel[hidden] { display: none; }
+.pg-title { font-family: var(--font-display); font-size: clamp(1.45rem, 2.4vw, 1.85rem); font-weight: 800; letter-spacing: -0.03em; line-height: 1.2; color: var(--color-text-primary); margin: 0; }
+.pg-title span { white-space: nowrap; }
+.pg-sub { font-size: 0.95rem; color: var(--color-text-secondary); margin: -6px 0 4px; line-height: 1.5; }
+
+.pg-field { display: flex; flex-direction: column; gap: 5px; }
+.pg-field label { font-family: var(--font-display); font-size: 0.75rem; font-weight: 700; color: var(--color-text-primary); }
+.pg-field input, .pg-field select, .pg-tel {
+  font-family: var(--font-body); font-size: 1rem; padding: 12px 14px; border: 1.5px solid var(--color-border); border-radius: var(--radius-md);
+  background: #fff; color: var(--color-text-primary); outline: none; width: 100%; box-sizing: border-box;
+  transition: border-color var(--duration-fast) var(--ease-default), box-shadow var(--duration-fast) var(--ease-default);
+}
+.pg-field select { -webkit-appearance: none; appearance: none; padding-right: 40px;
+  background-image: url("data:image/svg+xml,%3Csvg width='12' height='8' viewBox='0 0 12 8' fill='none' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M1 1.5L6 6.5L11 1.5' stroke='%238C8C8C' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 16px center; }
+.pg-field input:focus, .pg-field select:focus, .pg-tel:focus-within { border-color: var(--color-primary-texto); box-shadow: 0 0 0 3px rgba(75, 123, 229, 0.12); }
+.pg-field.mal input, .pg-field.mal select, .pg-field.mal .pg-tel { border-color: var(--color-error); }
+.pg-tel { display: flex; align-items: center; padding: 0; }
+.pg-tel select { width: auto; flex: none; border: none; border-radius: 0; background: transparent; font: inherit; font-size: 0.9rem; font-weight: 600; color: var(--color-text-secondary); padding: 12px 6px 12px 12px; border-right: 1px solid var(--color-border); outline: none; -webkit-appearance: none; appearance: none; cursor: pointer; }
+.pg-tel input { border: none !important; box-shadow: none !important; flex: 1; min-width: 0; padding: 12px 14px; }
+
+.pg-trampa { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+
+.pg-btn { display: inline-flex; justify-content: center; align-items: center; gap: 8px; font-family: var(--font-body); font-size: 1rem; font-weight: 700; padding: 15px; border: none; border-radius: var(--radius-full); background: var(--color-text-primary); color: #fff; cursor: pointer; text-decoration: none; margin-top: 4px; transition: transform var(--duration-fast) var(--ease-default), box-shadow var(--duration-fast) var(--ease-default), background var(--duration-fast); }
+.pg-btn:hover:not(:disabled) { background: #333; transform: translateY(-1px); box-shadow: 0 4px 12px rgba(0,0,0,0.15); }
+.pg-btn:disabled { opacity: 0.6; cursor: progress; }
+.pg-btn[hidden] { display: none; }
+.pg-btn-entrar { background: var(--color-secondary-texto, #1A8F7A); }
+.pg-btn-entrar:hover { background: #157a68 !important; }
+.pg-btn-wa { background: #0B7A43; }
+.pg-btn-wa:hover { background: #096437 !important; }
+.pg-spin { width: 16px; height: 16px; border: 2px solid rgba(255,255,255,0.35); border-top-color: #fff; border-radius: 50%; animation: pg-gira 0.8s linear infinite; }
+@keyframes pg-gira { to { transform: rotate(360deg); } }
+
+.pg-error { font-size: 0.875rem; line-height: 1.45; color: #991b1b; background: #fef2f2; border: 1px solid #fecaca; border-radius: 10px; padding: 10px 12px; }
+.pg-error[hidden] { display: none; }
+.pg-error a { display: inline-block; margin-top: 8px; font-weight: 700; color: #0B7A43; }
+
+.pg-sello { font-size: 0.8rem; color: var(--color-text-secondary); margin: 4px 0 0; line-height: 1.45; }
+.pg-estrellas { color: #F5A524; letter-spacing: 1px; }
+.pg-legal, .pg-mini { font-size: 0.75rem; color: var(--color-text-tertiary); margin: 0; line-height: 1.5; }
+.pg-legal a { color: var(--color-text-secondary); }
+
+.pg-codigo { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; max-width: 360px; }
+.pg-codigo input { width: 100%; aspect-ratio: 1 / 1.15; box-sizing: border-box; text-align: center; font-family: var(--font-display); font-size: 1.5rem; font-weight: 700; border: 1.5px solid var(--color-border); border-radius: 12px; outline: none; color: var(--color-text-primary); background: #fff; padding: 0; }
+.pg-codigo input:focus { border-color: var(--color-primary-texto); box-shadow: 0 0 0 3px rgba(75, 123, 229, 0.12); }
+.pg-codigo.mal input { border-color: var(--color-error); }
+
+.pg-reenviar { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
+.pg-link { background: none; border: none; padding: 4px 0; font: inherit; font-size: 0.875rem; color: var(--color-primary-texto); cursor: pointer; font-weight: 600; }
+.pg-link:disabled { color: var(--color-text-tertiary); cursor: default; font-weight: 500; }
+.pg-volver { align-self: flex-start; color: var(--color-text-tertiary); font-weight: 500; }
+
+.pg-avance { list-style: none; padding: 0; margin: 4px 0; display: grid; gap: 12px; }
+.pg-avance li { display: flex; align-items: center; gap: 10px; font-size: 0.95rem; color: var(--color-text-tertiary); transition: color 0.3s; }
+.pg-avance li i { width: 22px; height: 22px; flex: none; border-radius: 50%; border: 2px solid var(--color-border); border-top-color: var(--color-primary); animation: pg-gira 0.9s linear infinite; box-sizing: border-box; }
+.pg-avance li.ok { color: var(--color-text-primary); }
+.pg-avance li.ok i { animation: none; border: none; background: var(--color-secondary); position: relative; }
+.pg-avance li.ok i::after { content: '✓'; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #fff; font-size: 0.75rem; font-weight: 800; font-style: normal; }
+
+.pg-pass { background: #f7f8fa; border: 1px solid var(--color-border); border-radius: 12px; padding: 12px 14px; }
+.pg-pass[hidden] { display: none; }
+.pg-pass p { margin: 0 0 6px; font-size: 0.875rem; }
+.pg-pass code { display: block; font-size: 1.1rem; font-weight: 700; letter-spacing: 1px; margin-bottom: 6px; user-select: all; }
+
+.pg-centro { align-items: center; text-align: center; }
+.pg-ic { width: 56px; height: 56px; border-radius: 50%; background: rgba(42,181,160,0.12); color: var(--color-secondary-texto, #1A8F7A); display: flex; align-items: center; justify-content: center; font-size: 1.6rem; font-weight: 800; }
+.pg-centro .pg-btn { align-self: stretch; }
+
+.pg-visual { display: none; background: var(--color-bg-dark); color: #fff; }
+@media (min-width: 1024px) { .pg-visual { display: flex; align-items: center; justify-content: center; } }
+.pg-visual-in { max-width: 460px; padding: 56px 40px; }
+.pg-visual h2 { color: #fff; font-family: var(--font-display); font-size: clamp(1.75rem, 2.5vw, 2.4rem); font-weight: 800; letter-spacing: -0.03em; line-height: 1.15; margin: 0 0 14px; }
+.pg-visual-desc { color: rgba(255,255,255,0.6); margin: 0 0 18px; }
+.pg-incluye { list-style: none; padding: 0; margin: 0 0 32px; display: grid; gap: 14px; }
+.pg-incluye li { position: relative; padding-left: 30px; color: rgba(255,255,255,0.75); line-height: 1.5; font-size: 0.95rem; }
+.pg-incluye li b { color: #fff; }
+.pg-incluye li::before { content: '✓'; position: absolute; left: 0; top: 1px; width: 20px; height: 20px; border-radius: 50%; background: var(--color-secondary); color: #fff; font-size: 0.7rem; font-weight: 800; display: flex; align-items: center; justify-content: center; }
+.pg-visual-sello { display: flex; flex-direction: column; gap: 4px; font-size: 0.85rem; color: rgba(255,255,255,0.65); border-top: 1px solid rgba(255,255,255,0.12); padding-top: 20px; }
+.pg-visual-sello b { color: #fff; }
+.pg-visual-sello .pg-estrellas { font-size: 1.1rem; }
+</style>
+
+<script>
+  const API = '/api/prueba/registro';
+  const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+  const WA_VENTAS = 'https://wa.me/525593027234?text=' + encodeURIComponent('Hola, me registré para la prueba gratis de Sacs.');
+
+  const paneles = ['pg-paso-1', 'pg-paso-2', 'pg-paso-3', 'pg-revision'];
+  function mostrar(id: string, paso: number) {
+    for (const p of paneles) $(p).hidden = p !== id;
+    document.querySelectorAll<HTMLElement>('.pg-steps li').forEach((li) => {
+      const n = Number(li.dataset.paso);
+      li.classList.toggle('activo', n === paso);
+      li.classList.toggle('hecho', n < paso);
+    });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function errorEn(n: number, r: { mensaje?: string; accion?: { texto: string; url: string } } | null) {
+    const box = $(`pg-error-${n}`);
+    if (!r) { box.hidden = true; box.textContent = ''; return; }
+    box.textContent = r.mensaje || 'Algo salió mal. Intenta de nuevo.';
+    if (r.accion?.url) {
+      box.appendChild(document.createElement('br'));
+      const a = document.createElement('a');
+      a.href = r.accion.url; a.target = '_blank'; a.rel = 'noopener'; a.textContent = r.accion.texto + ' →';
+      box.appendChild(a);
+    }
+    box.hidden = false;
+  }
+
+  function cargando(btn: HTMLButtonElement, si: boolean, texto?: string) {
+    if (si) { btn.dataset.txt = btn.textContent || ''; btn.disabled = true; btn.innerHTML = '<span class="pg-spin"></span>' + (texto || 'Un momento…'); }
+    else { btn.disabled = false; btn.textContent = btn.dataset.txt || btn.textContent; }
+  }
+
+  async function api(body: any) {
+    try {
+      const r = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      return await r.json();
+    } catch {
+      return { ok: false, mensaje: 'No hay conexión. Revisa tu internet e intenta de nuevo.' };
+    }
+  }
+
+  // ── Huella ligera y origen ──
+  function dispositivoId() {
+    try {
+      let id = localStorage.getItem('sacs_dispositivo');
+      if (!id) {
+        id = (crypto as any).randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2) + Date.now().toString(36);
+        localStorage.setItem('sacs_dispositivo', id!);
+      }
+      return id!;
+    } catch { return ''; }
+  }
+  function huella() {
+    let zona = '';
+    try { zona = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch {}
+    return { dispositivo_id: dispositivoId(), idioma: navigator.language || '', zona, pantalla: `${screen.width}x${screen.height}` };
+  }
+  function origen() {
+    const q = new URLSearchParams(location.search);
+    const de = (k: string) => { try { return q.get(k) || sessionStorage.getItem(k) || ''; } catch { return q.get(k) || ''; } };
+    return {
+      pagina: location.href, referrer: document.referrer || '',
+      utm_source: de('utm_source'), utm_medium: de('utm_medium'), utm_campaign: de('utm_campaign'),
+      ref: q.get('ref') || '',
+    };
+  }
+
+  // ── Estado del registro ──
+  let ficha = '';
+  let datos: any = null;
+  let inicioLlenado = 0;
+  const form1 = $<HTMLFormElement>('pg-paso-1');
+  form1.addEventListener('input', (e) => {
+    if (!inicioLlenado) inicioLlenado = Date.now();
+    // Al corregir un campo se le quita la marca roja; el aviso se va cuando ya no queda ninguno.
+    (e.target as HTMLElement).closest('.pg-field')?.classList.remove('mal');
+    if (!form1.querySelector('.pg-field.mal')) errorEn(1, null);
+  });
+  form1.addEventListener('focusin', () => { if (!inicioLlenado) inicioLlenado = Date.now(); });
+
+  function leerForm() {
+    const v = (id: string) => ($(id) as HTMLInputElement).value.trim();
+    const lada = v('pg-lada');
+    const num = v('pg-whatsapp').replace(/\D/g, '');
+    return {
+      nombre: v('pg-nombre'), negocio: v('pg-negocio'), giro: v('pg-giro'),
+      whatsapp: lada + num, whatsappLegible: `${lada} ${num.replace(/(\d{2})(\d{4})(\d{4})/, '$1 $2 $3')}`,
+      correo: v('pg-correo').toLowerCase(), empresa_web: v('pg-empresa-web'), num, lada,
+    };
+  }
+
+  function validar(d: ReturnType<typeof leerForm>) {
+    const marcas: [string, boolean][] = [
+      ['pg-nombre', d.nombre.length >= 2],
+      ['pg-negocio', d.negocio.length >= 2],
+      ['pg-giro', !!d.giro],
+      ['pg-whatsapp', d.lada === '+52' ? d.num.length === 10 : d.num.length >= 7],
+      ['pg-correo', /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(d.correo)],
+    ];
+    let primero: HTMLElement | null = null;
+    for (const [id, ok] of marcas) {
+      const f = $(id).closest('.pg-field')!;
+      f.classList.toggle('mal', !ok);
+      if (!ok && !primero) primero = $(id);
+    }
+    if (primero) {
+      primero.focus();
+      const msj: Record<string, string> = {
+        'pg-nombre': 'Escribe tu nombre.', 'pg-negocio': 'Escribe el nombre de tu negocio.', 'pg-giro': 'Elige el giro de tu negocio.',
+        'pg-whatsapp': 'Revisa tu WhatsApp: deben ser 10 números.', 'pg-correo': 'Revisa tu correo.',
+      };
+      errorEn(1, { mensaje: msj[primero.id] });
+      return false;
+    }
+    return true;
+  }
+
+  async function pedirCodigo(via: 'whatsapp' | 'correo', btn: HTMLButtonElement) {
+    const r = await api({
+      accion: 'codigo', via,
+      nombre: datos.nombre, negocio: datos.negocio, giro: datos.giro, whatsapp: datos.whatsapp, correo: datos.correo,
+      empresa_web: datos.empresa_web, huella: huella(), origen: origen(),
+      tiempo_llenado_ms: inicioLlenado ? Date.now() - inicioLlenado : 0,
+    });
+    return r;
+  }
+
+  form1.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    errorEn(1, null);
+    const d = leerForm();
+    if (!validar(d)) return;
+    datos = d;
+    const btn = $<HTMLButtonElement>('pg-enviar');
+    cargando(btn, true, 'Enviando tu código…');
+    const r = await pedirCodigo('whatsapp', btn);
+    cargando(btn, false);
+    if (r.ok && r.estado === 'revision') return enRevision();
+    if (!r.ok) return errorEn(1, r);
+    entrarPaso2(r);
+  });
+
+  // ── Paso 2: código ──
+  const cajas = Array.from(document.querySelectorAll<HTMLInputElement>('#pg-codigo input'));
+  let reloj: number | undefined;
+
+  function entrarPaso2(r: any) {
+    ficha = r.ficha;
+    if (r.simulado) $('pg-sim').hidden = false;
+    const porCorreo = r.via === 'correo';
+    $('pg-destino-txt').textContent = porCorreo ? `a tu correo` : `al ${datos.whatsappLegible}`;
+    $('pg-via-txt').textContent = porCorreo
+      ? `Revisa ${datos.correo} (y la carpeta de spam). Escribe los 6 números.`
+      : 'Te llegó por WhatsApp. Escribe los 6 números.';
+    $('pg-por-correo').hidden = porCorreo;
+    cajas.forEach((c) => (c.value = ''));
+    errorEn(2, null);
+    mostrar('pg-paso-2', 2);
+    setTimeout(() => cajas[0].focus(), 50);
+    arrancarReloj();
+  }
+
+  function arrancarReloj() {
+    let s = 60;
+    const b = $<HTMLButtonElement>('pg-reenviar');
+    b.disabled = true;
+    b.innerHTML = 'Reenviar código en&nbsp;<b id="pg-cuenta">60</b>&nbsp;s';
+    clearInterval(reloj);
+    reloj = window.setInterval(() => {
+      s -= 1;
+      const c = document.getElementById('pg-cuenta');
+      if (c) c.textContent = String(s);
+      if (s <= 0) { clearInterval(reloj); b.disabled = false; b.textContent = 'Reenviar código'; }
+    }, 1000);
+  }
+
+  const codigo = () => cajas.map((c) => c.value).join('');
+
+  cajas.forEach((caja, i) => {
+    caja.addEventListener('input', () => {
+      const dig = caja.value.replace(/\D/g, '');
+      if (dig.length > 1) { pegar(dig, i); return; }
+      caja.value = dig;
+      $('pg-codigo').classList.remove('mal');
+      if (dig && i < 5) cajas[i + 1].focus();
+      if (codigo().length === 6) $<HTMLFormElement>('pg-paso-2').requestSubmit();
+    });
+    caja.addEventListener('keydown', (e) => {
+      if (e.key === 'Backspace' && !caja.value && i > 0) { cajas[i - 1].focus(); cajas[i - 1].value = ''; }
+      if (e.key === 'ArrowLeft' && i > 0) cajas[i - 1].focus();
+      if (e.key === 'ArrowRight' && i < 5) cajas[i + 1].focus();
+    });
+    caja.addEventListener('paste', (e) => {
+      const t = (e.clipboardData?.getData('text') || '').replace(/\D/g, '');
+      if (t) { e.preventDefault(); pegar(t, 0); }
+    });
+  });
+  function pegar(t: string, desde: number) {
+    t.slice(0, 6 - desde).split('').forEach((d, k) => (cajas[desde + k].value = d));
+    const sig = Math.min(desde + t.length, 5);
+    cajas[sig].focus();
+    if (codigo().length === 6) $<HTMLFormElement>('pg-paso-2').requestSubmit();
+  }
+
+  let creando = false;
+  $<HTMLFormElement>('pg-paso-2').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (creando) return;
+    errorEn(2, null);
+    if (codigo().length !== 6) { $('pg-codigo').classList.add('mal'); errorEn(2, { mensaje: 'Escribe los 6 números del código.' }); return; }
+    creando = true;
+    const btn = $<HTMLButtonElement>('pg-crear');
+    cargando(btn, true, 'Revisando…');
+    // La creación puede tardar: se pasa al paso 3 de inmediato y se sigue el avance.
+    const pend = api({ accion: 'crear', ficha, codigo: codigo() });
+    const primera = await Promise.race([pend, new Promise((r) => setTimeout(() => r(null), 1200))]);
+    if (primera && !(primera as any).ok) { cargando(btn, false); creando = false; return fallaCodigo(primera); }
+    entrarPaso3();
+    const r = await pend;
+    cargando(btn, false);
+    creando = false;
+    if (!r.ok) { detenerAvance(); mostrar('pg-paso-2', 2); return fallaCodigo(r); }
+    if (r.estado === 'revision') { detenerAvance(); return enRevision(); }
+    terminar(r);
+  });
+
+  function fallaCodigo(r: any) {
+    $('pg-codigo').classList.add('mal');
+    errorEn(2, r);
+    cajas.forEach((c) => (c.value = ''));
+    cajas[0].focus();
+  }
+
+  $('pg-reenviar').addEventListener('click', async () => {
+    const b = $<HTMLButtonElement>('pg-reenviar');
+    cargando(b, true, 'Enviando…');
+    const r = await pedirCodigo('whatsapp', b);
+    cargando(b, false);
+    if (r.ok && r.estado === 'revision') return enRevision();
+    if (!r.ok) return errorEn(2, r);
+    entrarPaso2(r);
+  });
+  $('pg-por-correo').addEventListener('click', async () => {
+    const b = $<HTMLButtonElement>('pg-por-correo');
+    cargando(b, true, 'Enviando…');
+    const r = await pedirCodigo('correo', b);
+    cargando(b, false);
+    if (r.ok && r.estado === 'revision') return enRevision();
+    if (!r.ok) return errorEn(2, r);
+    entrarPaso2(r);
+  });
+  $('pg-volver').addEventListener('click', () => { clearInterval(reloj); mostrar('pg-paso-1', 1); });
+
+  // ── Paso 3: avance ──
+  let sondeo: number | undefined;
+  const marcar = (p: string, ok: boolean) => document.querySelector(`.pg-avance li[data-p="${p}"]`)?.classList.toggle('ok', ok);
+
+  function entrarPaso3() {
+    const giroTxt = ($('pg-giro') as HTMLSelectElement).selectedOptions[0]?.textContent?.trim() || '';
+    $('pg-txt-productos').textContent = datos.giro && datos.giro !== 'otro' ? `Cargando productos de ejemplo de ${giroTxt.toLowerCase()}` : 'Cargando productos de ejemplo';
+    ['sucursal', 'productos', 'axo'].forEach((p) => marcar(p, false));
+    mostrar('pg-paso-3', 3);
+    clearInterval(sondeo);
+    sondeo = window.setInterval(async () => {
+      const s = await api({ accion: 'estado', ficha });
+      if (!s?.ok) return;
+      marcar('sucursal', !!s.pasos?.sucursal);
+      marcar('productos', !!s.pasos?.productos);
+      marcar('axo', !!s.pasos?.axo);
+    }, 1500);
+  }
+  function detenerAvance() { clearInterval(sondeo); }
+
+  function terminar(r: any) {
+    detenerAvance();
+    const pasos = ['sucursal', 'productos', 'axo'];
+    pasos.forEach((p, k) => setTimeout(() => marcar(p, true), 250 * k));
+    setTimeout(() => {
+      $('pg-titulo-3').textContent = `¡Listo, ${(datos.nombre || '').split(' ')[0]}! Tu cuenta está creada`;
+      $('pg-sub-3').textContent = `${datos.negocio} ya tiene su sucursal, su caja y productos de ejemplo para practicar.`;
+      const a = $<HTMLAnchorElement>('pg-entrar');
+      a.href = r.entrar_url || r.login_url;
+      a.hidden = false;
+      $('pg-axo-nota').hidden = false;
+      if (r.password) {
+        $('pg-pass-correo').textContent = r.correo || datos.correo;
+        $('pg-pass-valor').textContent = r.password;
+        $('pg-pass').hidden = false;
+      }
+      try { (window as any).ttq?.track?.('CompleteRegistration', { content_id: 'prueba-gratis' }); } catch {}
+      try { (window as any).posthog?.capture?.('prueba_creada', { giro: datos.giro }); } catch {}
+    }, 800);
+  }
+
+  function enRevision() {
+    clearInterval(reloj);
+    detenerAvance();
+    $<HTMLAnchorElement>('pg-wa-revision').href = WA_VENTAS;
+    mostrar('pg-revision', 3);
+  }
+</script>
