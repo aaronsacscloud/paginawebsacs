@@ -242,6 +242,12 @@ export default function InboxPro() {
 
   const seqLista = useRef(0);
   const aplicadaLista = useRef(0);
+  // Qué consulta describe la lista que se VE (ver «UN FILTRO QUE FALLÓ…»).
+  const [qsAplicada, setQsAplicada] = useState<string | null>(null);
+  const qsAplicadaRef = useRef<string | null>(null);
+  const reintentosLista = useRef(0);
+  const timerReintento = useRef<any>(null);
+  const cargarListaRef = useRef<((f: Filtros) => Promise<void>) | null>(null);
   const cargarLista = useCallback(async (f: Filtros, paginas = paginasRef.current) => {
     /* ══ 🔴 LA LISTA QUE NO CUADRABA CON EL FILTRO (20-sep-2026) ════════════
        Reporte del dueño, con la captura: «Nuevo lead 68» en el menú y «No hay
@@ -261,11 +267,33 @@ export default function InboxPro() {
 
        La QS entera es la identidad: si cambió el filtro, la vista o el orden,
        lo que vuelve de la anterior ya no describe esta pantalla. */
-    const qs = `${armarQS(f)}&limit=${50 * paginas}`;
+    const base = armarQS(f);
+    const qs = `${base}&limit=${50 * paginas}`;
     const n = ++seqLista.current;
     const j = await fetch(`/api/crm/whatsapp/inbox?${qs}`, { cache: 'no-store' }).then(r => r.json()).catch(() => null);
     if (n < aplicadaLista.current) return;          // llegó tarde: ya hay una respuesta más nueva
-    aplicadaLista.current = n;
+    /* ══ UN FILTRO QUE FALLÓ NO SE QUEDA CALLADO (30-nov-2026) ══════════════
+       Reporte del dueño: «intento hacer cualquier filtro y tampoco funciona»
+       — eligió «Calificado» (6) y la lista siguió con clientes y leads.
+       El API aplica bien todos los filtros (medido uno por uno). Lo que pasa
+       es que el servidor tiene ratos de 10 a 45 s (medido en producción el
+       mismo día: 504 a los 27 y 47 s, y después 1.6 s), y cuando la petición
+       del filtro volvía con 504 se conservaba la lista ANTERIOR sin decir
+       nada: el error solo se pintaba con la lista vacía. Con lista en
+       pantalla, nunca. Se veía exactamente como un filtro que no hace nada.
+       Ahora: (1) la lista sabe si describe el filtro elegido (`qsAplicada`)
+       y, si no, lo dice y se atenúa; (2) un fallo con la lista vieja se
+       reintenta a los 2 s en vez de esperar al refresco de 6 s —la respuesta
+       que tardó suele quedar en la micro-caché del servidor y el reintento
+       la recoge—; (3) un error ya no «gasta» el turno: si una respuesta
+       buena más vieja llega después, se puede aplicar. */
+    if (!j || j.error || !Array.isArray(j.conversaciones)) {
+      if (base !== qsAplicadaRef.current && reintentosLista.current < 5) {
+        reintentosLista.current++;
+        clearTimeout(timerReintento.current);
+        timerReintento.current = setTimeout(() => { cargarListaRef.current?.(filtrosRef.current); }, 2000);
+      }
+    }
     if (!j) { setError('Sin conexión — revisa tu internet'); return; }
     // ⚠️ UN ERROR NO ES UNA LISTA VACÍA.
     // El servidor se cuelga de forma intermitente (medido en producción: /inbox
@@ -283,6 +311,9 @@ export default function InboxPro() {
       setError(typeof j.error === 'string' && j.error ? j.error : 'No se pudo actualizar — se muestra lo último cargado');
       return;
     }
+    aplicadaLista.current = n;
+    reintentosLista.current = 0; clearTimeout(timerReintento.current);
+    qsAplicadaRef.current = base; setQsAplicada(base);
     // REGLA DE VELOCIDAD: snapshot para la primera pintura de la próxima visita
     guardarSnap('inbox-lista', { conversaciones: j.conversaciones, counts: j.counts || {} });
     // ── E2.2 · ¿entró algo mientras trabajaba? ──────────────────────────
@@ -351,8 +382,10 @@ export default function InboxPro() {
        el valor del primer render y en un cambio de tamaño decidiría con el
        dato viejo. */
   }, [armarQS, isMobile]);
+  cargarListaRef.current = cargarLista;
+  useEffect(() => () => clearTimeout(timerReintento.current), []);
   const cargarMasLista = async () => { paginasRef.current += 1; await cargarLista(filtrosRef.current, paginasRef.current); };
-  useEffect(() => { paginasRef.current = 1; filtroCambio.current = true; }, [armarQS, filtros.filtro, filtros.etapa, filtros.search]);
+  useEffect(() => { paginasRef.current = 1; filtroCambio.current = true; reintentosLista.current = 0; }, [armarQS, filtros.filtro, filtros.etapa, filtros.search]);
 
   /* Elegir una bandeja o una vista es decir «enséñame esto». Los filtros
      sueltos del panel se quedaban puestos por encima y la lista seguía
@@ -1142,6 +1175,10 @@ export default function InboxPro() {
   // que va a tardar, y esperar 120 ms deja la pantalla con solo la barra de
   // navegación sobre el vacío — el "menú en blanco que aparece y desaparece".
   if (lista === null) return <EsqueletoLista filas={9} alInstante />;
+  /* La lista en pantalla NO es la del filtro elegido: o viene en camino o el
+     servidor falló y se está reintentando. Se dice y se atenúa, en vez de
+     enseñar la bandeja anterior como si fuera la nueva. */
+  const listaVieja = qsAplicada !== null && qsAplicada !== armarQS(filtros);
 
   const conv = hilo?.conversacion || null;
   const filaActiva = (lista || []).find(c => c.id === activa?.id) || null;
@@ -1153,6 +1190,7 @@ export default function InboxPro() {
     campos, filtrosAdHoc, setFiltrosAdHoc,
     onMasivo: () => { window.location.href = '/admin/crm?tab=wa-masivos'; },
     totalLista, hayMasLista, cargarMasLista, busquedaLista,
+    listaVieja, avisoLista: listaVieja && error ? 'El servidor está lento. Reintentando…' : listaVieja ? 'Cargando…' : '',
     onGuardarVista: (cfg: any) => guardarVistaRef.current?.(cfg),
     ordenFijo: !!ordenFijo.current, ordenFijoN, onSoltarOrden: soltarOrden,
     /* CERRAR VARIAS. Se van de una en una al servidor —no hay endpoint en lote y
@@ -1505,12 +1543,21 @@ export default function InboxPro() {
                     )}
                   </div>
                 )}
+                {/* Mismo aviso que en escritorio: la pestaña elegida todavía no
+                    llega (o se reintenta) y lo de abajo es la anterior. */}
+                {listaVieja && (
+                  <div role="status" style={{ margin: '8px 24px 4px', padding: '8px 12px', borderRadius: 10, background: '#F3F1FE', color: '#5B4BD6', fontSize: '0.78rem', fontWeight: 700 }}>
+                    {error ? 'El servidor está lento. Reintentando…' : 'Cargando…'}
+                  </div>
+                )}
+                <div style={{ opacity: listaVieja ? 0.45 : 1, transition: 'opacity .15s' }}>
                 {pendientes.length > 0 && <div className="m-sec">Esperan tu respuesta</div>}
                 {pendientes.map(fila)}
                 {conSec && <div className="m-sec">Sin leer</div>}
                 {(conSec ? sinLeer : resto).map(fila)}
                 {conSec && previas.length > 0 && <div className="m-sec">Anteriores</div>}
                 {conSec && previas.map(fila)}
+                </div>
               </div>
             );
           })()

@@ -84,7 +84,7 @@ function RadioFila({ activo, label, onClick }: { activo: boolean; label: string;
   );
 }
 
-export default function ListaConversaciones({ lista, filtros, setFiltros, activaId, onAbrir, mobile, equipo, yo, onNuevo, onFiltros, orden, setOrden, mostrar, setMostrar, campos, filtrosAdHoc, setFiltrosAdHoc, onMasivo, totalLista, hayMasLista, cargarMasLista, onAsignar, onGuardarVista, ordenFijo, ordenFijoN, onSoltarOrden, onResolverVarias, busquedaLista }: {
+export default function ListaConversaciones({ lista, filtros, setFiltros, activaId, onAbrir, mobile, equipo, yo, onNuevo, onFiltros, orden, setOrden, mostrar, setMostrar, campos, filtrosAdHoc, setFiltrosAdHoc, onMasivo, totalLista, hayMasLista, cargarMasLista, onAsignar, onGuardarVista, ordenFijo, ordenFijoN, onSoltarOrden, onResolverVarias, busquedaLista, listaVieja, avisoLista }: {
   lista: any[]; filtros: Filtros; setFiltros: (f: Filtros) => void;
   activaId: string | null; onAbrir: (c: any) => void; mobile?: boolean; equipo: any[]; yo: any;
   onNuevo?: () => void; onFiltros?: () => void;
@@ -101,6 +101,7 @@ export default function ListaConversaciones({ lista, filtros, setFiltros, activa
   counts?: any;
   totalLista?: number; hayMasLista?: boolean; cargarMasLista?: () => Promise<void>;
   busquedaLista?: string;   // la búsqueda que describe la lista que se ve (InboxPro)
+  listaVieja?: boolean; avisoLista?: string;   // la lista aún no es la del filtro elegido (InboxPro)
   onAsignar?: (c: any, asignadoA: string | null) => Promise<void>;
   onGuardarVista?: (cfg: any) => void;
 }) {
@@ -368,7 +369,12 @@ export default function ListaConversaciones({ lista, filtros, setFiltros, activa
       )}
 
       {/* Filas */}
-      <div ref={carrilRef} onScroll={recordarAncla} className="wa-scroll" style={{ overflowY: 'auto', flex: 1, minHeight: 0 }}>
+      {/* El filtro elegido todavía no llega (o el servidor falló y se reintenta):
+          se dice aquí y la lista de abajo se atenúa, porque es la ANTERIOR. */}
+      {listaVieja && !!avisoLista && (
+        <div role="status" style={{ margin: '0 12px 6px', padding: '6px 10px', borderRadius: 8, background: C.g100, color: C.g500, fontSize: 11.5, fontWeight: 700 }}>{avisoLista}</div>
+      )}
+      <div ref={carrilRef} onScroll={recordarAncla} className="wa-scroll" style={{ overflowY: 'auto', flex: 1, minHeight: 0, opacity: listaVieja ? 0.45 : 1, transition: 'opacity .15s' }}>
         {!ordenada.length && (
           <div style={{ textAlign: 'center', padding: '48px 24px' }}>
             <div style={{ width: 48, height: 48, borderRadius: 999, background: C.g100, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 20 }}>💬</div>
