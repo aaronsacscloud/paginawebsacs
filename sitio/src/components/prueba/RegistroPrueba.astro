@@ -58,7 +58,16 @@ const giroInicial = giros.some((g) => g.valor === giroUrl) ? giroUrl : '';
         <!-- PASO 1 -->
         <!-- ENLACE DEL CORREO -->
         <div id="pg-continuar" class="pg-panel" hidden={!continuar}>
-          <div class="pg-confirmando" id="pg-confirmando">
+          <div class="pg-confirmar" id="pg-confirmar">
+            <div class="pg-sobre" aria-hidden="true">
+              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="m22 7-10 6L2 7"/></svg>
+            </div>
+            <h1 class="pg-title" id="pg-hola">Hola, confirma para crear tu cuenta</h1>
+            <p class="pg-sub">Abriste el enlace de tu correo. Un toque y tu cuenta de Sacs queda lista, con productos de ejemplo y AXO para guiarte.</p>
+            <button type="button" class="pg-btn pg-btn-grande" id="pg-confirmar-btn">Crear mi cuenta</button>
+            <p class="pg-mini">7 días gratis, sin tarjeta.</p>
+          </div>
+          <div class="pg-confirmando" id="pg-confirmando" hidden>
             <span class="pg-anillo" aria-hidden="true"></span>
             <h1 class="pg-title">Confirmando tu registro…</h1>
             <p class="pg-sub">Estamos validando el enlace de tu correo. Toma unos segundos.</p>
@@ -300,7 +309,10 @@ const giroInicial = giros.some((g) => g.valor === giroUrl) ? giroUrl : '';
 .pg-tip b { color: var(--color-text-primary); }
 .pg-abrir-correo { display: inline-block; margin-top: 6px; font-weight: 700; color: #2563EB; text-decoration: none; }
 .pg-abrir-correo[hidden] { display: none; }
-.pg-confirmando, .pg-aviso { display: flex; flex-direction: column; align-items: flex-start; gap: 14px; }
+.pg-btn-grande { font-size: 1.1rem; padding: 18px; }
+.pg-confirmar[hidden] { display: none; }
+.pg-confirmar, .pg-confirmando, .pg-aviso { display: flex; flex-direction: column; align-items: flex-start; gap: 14px; }
+.pg-confirmar .pg-btn { align-self: stretch; }
 .pg-confirmando[hidden], .pg-aviso[hidden] { display: none; }
 .pg-anillo { width: 44px; height: 44px; border-radius: 50%; border: 4px solid #E5E7EB; border-top-color: #2563EB; animation: pg-gira 0.9s linear infinite; box-sizing: border-box; }
 .pg-ic.pg-ic-alerta { background: #FEF3C7; color: #B45309; }
@@ -766,12 +778,24 @@ const giroInicial = giros.some((g) => g.valor === giroUrl) ? giroUrl : '';
   }
 
   // ── Llegó por el botón «Continuar mi registro» del correo ──
+  // NO se crea nada al abrir: los escáneres de correo (Outlook, antivirus) abren los enlaces solos.
+  // Se saluda (sin crear) y la cuenta se crea solo cuando la persona toca «Crear mi cuenta».
   async function continuarDesdeCorreo() {
     const q = new URLSearchParams(location.search);
     const r = q.get('r') || '';
     const c = q.get('c') || '';
     // El código no se queda en la barra, el historial ni el Referer del siguiente clic.
     try { history.replaceState(null, '', location.pathname); } catch {}
+    const btn = $<HTMLButtonElement>('pg-confirmar-btn');
+    btn.addEventListener('click', () => confirmarDesdeCorreo(r, c), { once: true });
+    const hola = await api({ accion: 'saludo', r });
+    if (hola?.simulado) $('pg-sim').hidden = false;
+    if (hola?.ok && hola.nombre) $('pg-hola').textContent = `Hola ${hola.nombre}, confirma para crear tu cuenta`;
+  }
+
+  async function confirmarDesdeCorreo(r: string, c: string) {
+    $('pg-confirmar').hidden = true;
+    $('pg-confirmando').hidden = false;
     const res = await api({ accion: 'continuar', r, c });
     if (res.simulado) $('pg-sim').hidden = false;
     if (res.ok) {

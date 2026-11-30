@@ -7,7 +7,9 @@
 //   {accion:'crear', ficha, codigo} → {ok:true, estado:'creada'|'creando'|'revision', entrar_url?, login_url?, password?}
 //     SOLO el código del CORREO crea la cuenta; el de WhatsApp da {ok:false, motivo:'falta_correo'}.
 //   {accion:'estado', ficha}        → {ok, listo, pasos:{sucursal, productos, axo}}
+//   {accion:'saludo', r}            → {ok, nombre?}  solo el primer nombre para «Hola …, confirma»; NO crea nada
 //   {accion:'continuar', r, c}      → lo mismo que 'crear' + {ficha, nombre, negocio, giro}
+//     (la página lo llama solo cuando la persona toca «Crear mi cuenta»: los escáneres de correo abren enlaces)
 //     ENLACE DEL CORREO (/prueba-gratis/continuar?r=…&c=…): la persona cerró la ventana o abrió el
 //     correo en otro equipo. No hay ficha del navegador: el par solicitud + código del correo ya
 //     prueba que el correo es suyo (es lo mismo que escribir el código). Mismo límite por IP que
@@ -105,9 +107,19 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
   try { ipFallback = clientAddress; } catch { /* en dev puede no existir */ }
   const ctx: Ctx = { ip: ipDe(request, ipFallback), ua: request.headers.get('user-agent') || '', ...ubicacionDe(request) };
 
-  if (!['codigo', 'crear', 'estado', 'continuar'].includes(accion)) return error('datos', 'Acción desconocida.', 400);
-  // `continuar` (enlace del correo) crea la cuenta igual que `crear`: comparte su ventana de límite.
-  if (limiteLocal(ctx.ip, accion === 'continuar' ? 'crear' : accion)) return error('limite', null, 429);
+  if (!['codigo', 'crear', 'estado', 'continuar', 'saludo'].includes(accion)) return error('datos', 'Acción desconocida.', 400);
+  // `continuar` (enlace del correo) crea la cuenta igual que `crear`: comparte su ventana de límite. `saludo` solo lee.
+  if (limiteLocal(ctx.ip, accion === 'continuar' ? 'crear' : accion === 'saludo' ? 'estado' : accion)) return error('limite', null, 429);
+
+  // ── Enlace del correo, antes del toque: solo el primer nombre para saludar ──
+  if (accion === 'saludo') {
+    const r = String(b.r || '').trim();
+    if (!verificacionValida(r)) return json({ ok: false });
+    const c = cfg.escribirCrm ? await (await crm()).contactoDeVerificacion(r) : null;
+    const sim = cfg.simulado ? datosSimulados(r) : null;
+    const nombre = primerNombre(c?.nombre || sim?.nombre || '');
+    return json({ ok: true, ...(nombre ? { nombre } : {}), ...(cfg.simulado ? { simulado: true } : {}) });
+  }
 
   // ── Paso 1: datos → código ──────────────────────────────────────────────
   if (accion === 'codigo') {
