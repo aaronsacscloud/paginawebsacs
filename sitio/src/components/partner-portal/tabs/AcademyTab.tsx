@@ -3,7 +3,7 @@
 // más una narrativa de 3 partes (qué siente · qué logra · cómo venderlo) que
 // le da al partner el contexto para acompañarlo o pitchearlo.
 //
-// Enlace final: cada módulo abre la academia real en app.sacscloud.com.
+// Enlace final: cada módulo abre la academia real en sacs5.sacscloud.com.
 
 import { useState } from 'react';
 import { SS, C } from './styles';
@@ -74,7 +74,7 @@ export default function AcademyTab({ user }: { user: { id: string; nombre: strin
               }}>
               Abrir Academia SACS <Icon.ArrowRight size={14} />
             </a>
-            <a href="https://app.sacscloud.com" target="_blank" rel="noopener noreferrer"
+            <a href="https://sacs5.sacscloud.com" target="_blank" rel="noopener noreferrer"
               style={{
                 display: 'inline-flex', alignItems: 'center', gap: 8,
                 padding: '12px 18px',

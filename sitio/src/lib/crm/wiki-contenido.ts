@@ -345,7 +345,7 @@ export const WIKI: PaginaWiki[] = [
 
 <div class="w-caja"><span class="w-k">Un clic hace las cinco cosas</span><p>Crea la cuenta en SACS marcada como prueba con sus días · la liga al lead y a su empresa · <b>lo mueve a esta etapa</b> · sella las fechas de inicio y fin · y deja la actividad en su ficha. Ese tercer punto es el que faltaba: la cadencia de onboarding se cuelga de la etapa, así que sin él se creaba la cuenta y el cliente <b>no recibía ninguno de los 14 correos</b>. No fallaba nada — simplemente no pasaba nada.</p></div>
 
-<div class="w-caja"><span class="w-k">Dos datos que se dicen mal seguido</span><p>Se entra siempre por <b>app.sacscloud.com</b>: <b>no hay una dirección por cuenta</b>. El identificador —el que eliges al crearla— es el nombre del tenant, no un subdominio; dictarlo como si fuera una URL manda al cliente a una página que no existe, y eso es lo primero que ve de su prueba.</p>
+<div class="w-caja"><span class="w-k">Dos datos que se dicen mal seguido</span><p>Se entra siempre por <b>sacs5.sacscloud.com</b>: <b>no hay una dirección por cuenta</b>. El identificador —el que eliges al crearla— es el nombre del tenant, no un subdominio; dictarlo como si fuera una URL manda al cliente a una página que no existe, y eso es lo primero que ve de su prueba.</p>
 <p>Y la contraseña temporal <b>se enseña una sola vez</b> para dictarla. No queda guardada en el CRM: el cliente la cambia en su primer acceso. Por eso el botón del inbox deja el mensaje ya escrito — es el momento en que hay que dictarla.</p></div>
 
 <h3>Se acaba sola, y el cliente se entera</h3>

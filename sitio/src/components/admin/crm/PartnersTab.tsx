@@ -240,7 +240,7 @@ export default function PartnersTab() {
       alert('Aprueba primero al partner antes de provisionarle Fideliza.');
       return;
     }
-    const ok = await confirmar(`Activar SACS Plan Fideliza para ${it.nombre}?\n\nAntes de hacer click:\n1. Crea su cuenta en app.sacscloud.com con plan Fideliza\n2. Ten lista la contraseña temporal para enviarla por separado\n\nEste botón:\n• Marca al partner como provisionado\n• Envía email de bienvenida con instrucciones de acceso`);
+    const ok = await confirmar(`Activar SACS Plan Fideliza para ${it.nombre}?\n\nAntes de hacer click:\n1. Crea su cuenta en sacs5.sacscloud.com con plan Fideliza\n2. Ten lista la contraseña temporal para enviarla por separado\n\nEste botón:\n• Marca al partner como provisionado\n• Envía email de bienvenida con instrucciones de acceso`);
     if (!ok) return;
     const nota = prompt('Nota opcional para el partner (aparece en el email):', '') || undefined;
     try {

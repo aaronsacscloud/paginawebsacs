@@ -429,7 +429,7 @@ function SacsAccountCard() {
           </div>
         </div>
         {active && (
-          <a href="https://app.sacscloud.com" target="_blank" rel="noopener" style={{ ...SS.btnDark, textDecoration: 'none', display: 'inline-block', whiteSpace: 'nowrap' }}>
+          <a href="https://sacs5.sacscloud.com" target="_blank" rel="noopener" style={{ ...SS.btnDark, textDecoration: 'none', display: 'inline-block', whiteSpace: 'nowrap' }}>
             Entrar a SACS →
           </a>
         )}

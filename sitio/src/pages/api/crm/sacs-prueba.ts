@@ -57,7 +57,7 @@ export const POST: APIRoute = async ({ request }) => {
   const r = await altaCuentaPrueba(c, { cuenta, dias, quien: (user as any).email || (user as any).id || null });
   if (!r.ok) return json({ error: r.error, detalle: (r as any).detalle }, /^Falta/.test(r.error) ? 500 : (r as any).detalle ? 502 : 400);
 
-  /* url SIEMPRE app.sacscloud.com (el slug es el tenant, no un host); la contraseña
+  /* url SIEMPRE sacs5.sacscloud.com (el slug es el tenant, no un host); la contraseña
      temporal se devuelve una sola vez y no se guarda en ningún lado. */
   return json({ ok: true, cuenta, dias, fin: r.fin, url: r.url, email: r.email, password_temporal: r.password_temporal });
 };

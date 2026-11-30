@@ -1183,7 +1183,7 @@ function PruebaGratis({ c, recargar, flash }: any) {
         <div style={{ background: '#F3F0FF', border: '1.5px solid #ddd6fb', borderRadius: 10, padding: '11px 13px', marginBottom: 11 }}>
           <div style={{ fontSize: '0.68rem', fontWeight: 800, color: '#5B4BD6', marginBottom: 6 }}>DÍCTALE ESTO — no se vuelve a mostrar</div>
           <div style={{ fontSize: '0.78rem', lineHeight: 1.7 }}>
-            <div>Entra en <b>app.sacscloud.com</b></div>
+            <div>Entra en <b>sacs5.sacscloud.com</b></div>
             <div>Cuenta: <b>{acceso.cuenta}</b></div>
             <div>Correo: <b>{acceso.email}</b></div>
             <div>Contraseña: <b style={{ fontFamily: 'ui-monospace, monospace' }}>{acceso.password_temporal}</b></div>
@@ -1204,7 +1204,7 @@ function PruebaGratis({ c, recargar, flash }: any) {
               <input type="number" min={1} max={60} value={dias} onChange={e => setDias(Number(e.target.value))} style={D.fi} /></div>
           </div>
           <div style={{ fontSize: '0.68rem', color: '#a5a2af', marginTop: 6, lineHeight: 1.6 }}>
-            Se entra siempre por <b>app.sacscloud.com</b>: el identificador es el nombre de la cuenta, <b>no un subdominio</b>. Dictarlo como dirección manda al cliente a una página que no existe.
+            Se entra siempre por <b>sacs5.sacscloud.com</b>: el identificador es el nombre de la cuenta, <b>no un subdominio</b>. Dictarlo como dirección manda al cliente a una página que no existe.
           </div>
           <div style={{ display: 'flex', gap: 6, marginTop: 9 }}>
             <button style={{ ...D.btnP, opacity: cuenta.trim().length >= 3 && !ocupado ? 1 : .5 }}

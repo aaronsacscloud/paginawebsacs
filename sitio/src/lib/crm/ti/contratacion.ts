@@ -28,7 +28,7 @@ export const CUENTA_PAGO = {
 };
 export const LIGA_PLANES = 'https://www.sacscloud.com/planes';
 export const LIGA_KICKOFF = 'https://www.sacscloud.com/agendar/onboarding';
-export const LIGA_APP = 'https://app.sacscloud.com';
+export const LIGA_APP = 'https://sacs5.sacscloud.com';
 
 export type PlanClave = 'vende' | 'controla' | 'fideliza' | 'automatiza';
 export const PLANES: { clave: PlanClave; nombre: string; mensual: number; anual: number; para: string }[] = [

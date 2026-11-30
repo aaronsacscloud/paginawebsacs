@@ -155,14 +155,14 @@ export async function expireGiftIfNeeded(gift: GiftRow): Promise<GiftRow> {
   return gift;
 }
 
-// ─── CORS: sacs3 (app.sacscloud.com) llama create/status desde el admin ───
+// ─── CORS: el admin (sacs5 en sacs5.sacscloud.com; antes sacs3 en app.sacscloud.com) llama create/status ───
 
 const ALLOWED_ORIGIN_RE =
-  /^(https:\/\/app\.sacscloud\.com|https?:\/\/localhost(:\d+)?|https?:\/\/127\.0\.0\.1(:\d+)?)$/;
+  /^(https:\/\/(app|sacs5)\.sacscloud\.com|https?:\/\/localhost(:\d+)?|https?:\/\/127\.0\.0\.1(:\d+)?)$/;
 
 export function giftCorsHeaders(request: Request): Record<string, string> {
   const origin = request.headers.get('origin') || '';
-  const allow = ALLOWED_ORIGIN_RE.test(origin) ? origin : 'https://app.sacscloud.com';
+  const allow = ALLOWED_ORIGIN_RE.test(origin) ? origin : 'https://sacs5.sacscloud.com';
   return {
     'Content-Type': 'application/json',
     'Access-Control-Allow-Origin': allow,

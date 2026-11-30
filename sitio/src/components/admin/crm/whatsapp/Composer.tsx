@@ -1765,7 +1765,7 @@ function PopPrueba({ contacto, onListo, onCerrar }: { contacto?: any; onListo: (
     if (r.error) { setErr(r.error); return; }
     onListo(
       `Ya te dejé lista tu prueba de ${dias} días 🎁\n\n` +
-      `Entra en app.sacscloud.com\n` +
+      `Entra en sacs5.sacscloud.com\n` +
       `Cuenta: ${r.cuenta}\n` +
       `Usuario: ${r.email}\n` +
       `Contraseña: ${r.password_temporal}\n\n` +

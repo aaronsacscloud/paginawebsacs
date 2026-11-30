@@ -65,7 +65,7 @@ const TEMPLATES = [
       {
         type: 'button',
         label: 'Empezar mi prueba gratis',
-        href: 'https://app.sacscloud.com',
+        href: 'https://sacs5.sacscloud.com',
         color: '#4B7BE5',
         text_color: '#FFFFFF',
         padding: '16px 32px 32px 32px',
@@ -297,7 +297,7 @@ const TEMPLATES = [
       {
         type: 'button',
         label: 'Regresar a SACS',
-        href: 'https://app.sacscloud.com?utm_source=email&utm_campaign=reactivacion',
+        href: 'https://sacs5.sacscloud.com?utm_source=email&utm_campaign=reactivacion',
         color: '#2AB5A0',
         text_color: '#FFFFFF',
         padding: '8px 32px 32px 32px',

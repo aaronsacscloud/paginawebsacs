@@ -2,7 +2,7 @@
 // Endpoint admin — marca al partner como provisionado en SACS Plan Fideliza
 // y le envía email con SOP para acceder.
 //
-// El provisionamiento real (creación de la cuenta en app.sacscloud.com)
+// El provisionamiento real (creación de la cuenta en sacs5.sacscloud.com)
 // se hace manual por el admin antes de hacer click en este botón.
 // Este endpoint solo registra que ya se provisionó + dispara el email.
 
@@ -46,7 +46,7 @@ export const POST: APIRoute = async ({ request }) => {
             nombre: member.nombre,
             email: member.email,
             nota: body.nota || '',
-            loginUrl: 'https://app.sacscloud.com',
+            loginUrl: 'https://sacs5.sacscloud.com',
           },
         });
       } catch (e) {

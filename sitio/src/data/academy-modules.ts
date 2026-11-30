@@ -3,7 +3,7 @@
 //
 // Se usa en el portal del partner (AcademyTab) para que conozcan los módulos
 // que sus clientes ven y puedan explicárselos. Cada módulo enlaza a la
-// academia real en app.sacscloud.com.
+// academia real en sacs5.sacscloud.com.
 
 export type AcademyTask = {
   id: string;
@@ -34,7 +34,7 @@ export type AcademyModule = {
   tasks: AcademyTask[];
 };
 
-export const ACADEMY_DEMO_URL = 'https://app.sacscloud.com/lavidaesparadisfrutar/pruebasmongo/inicio/list/index';
+export const ACADEMY_DEMO_URL = 'https://sacs5.sacscloud.com/academia';
 
 export const ACADEMY_MODULES: AcademyModule[] = [
   {

@@ -73,7 +73,7 @@ export default function SacsAccountTab({ user }: { user: { id: string; nombre: s
             </p>
           </div>
           {isActive && (
-            <a href="https://app.sacscloud.com" target="_blank" rel="noopener"
+            <a href="https://sacs5.sacscloud.com" target="_blank" rel="noopener"
               style={{
                 padding: '14px 24px',
                 background: '#fff',
@@ -160,7 +160,7 @@ export default function SacsAccountTab({ user }: { user: { id: string; nombre: s
             <CourseRow num="6" title="CRM y programa de lealtad" desc="Segmentos, puntos canjeables, campañas." />
           </div>
 
-          <a href="https://app.sacscloud.com/academia" target="_blank" rel="noopener"
+          <a href="https://sacs5.sacscloud.com/academia" target="_blank" rel="noopener"
             style={{ ...SS.btn, display: 'inline-flex', alignItems: 'center', gap: 8, marginTop: 20, textDecoration: 'none' }}>
             Entrar a Academia <Icon.ArrowRight size={14} />
           </a>
@@ -168,14 +168,14 @@ export default function SacsAccountTab({ user }: { user: { id: string; nombre: s
       </div>
 
       <div style={{ ...SS.note, fontSize: 13, marginBottom: 32 }}>
-        <strong>Acceso desde tu cuenta SACS.</strong> Cuando entres a app.sacscloud.com, encuentras "Academia" en el menú lateral. Todos los cursos son gratuitos para partners y se actualizan cada mes con nuevas lecciones.
+        <strong>Acceso desde tu cuenta SACS.</strong> Cuando entres a sacs5.sacscloud.com, encuentras "Academia" en el menú lateral. Todos los cursos son gratuitos para partners y se actualizan cada mes con nuevas lecciones.
       </div>
 
       {/* Acceso info */}
       <h2 style={SS.h2}>Tu acceso</h2>
       <div style={SS.card}>
         <AccessRow label="Email de la cuenta" value={user.email} />
-        <AccessRow label="URL" value="app.sacscloud.com" />
+        <AccessRow label="URL" value="sacs5.sacscloud.com" />
         <AccessRow label="Estado del plan" value={isActive ? 'Plan Fideliza · activo' : 'En activación'} />
         <AccessRow label="Cargo mensual" value="$0 (cortesía partner)" highlight />
         <AccessRow label="Vigencia" value="Mientras tu programa partner siga activo" />

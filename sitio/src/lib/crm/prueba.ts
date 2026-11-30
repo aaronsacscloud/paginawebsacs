@@ -161,8 +161,8 @@ export async function altaCuentaPrueba(c: any, o: { cuenta: string; dias: number
   /* La fecha de fin es la que SACS grabó: recalcularla aquí daría dos fechas para la misma prueba. */
   const finSacs = Number(r?.data?.prueba?.termina) || null;
   const { fin } = await iniciarPrueba(c, { cuenta, dias: o.dias, fin: finSacs ? new Date(finSacs).toISOString() : null, quien: o.quien || undefined });
-  /* SIEMPRE app.sacscloud.com: el slug es el identificador del tenant, no un host. */
-  return { ok: true as const, cuenta, dias: o.dias, fin, url: 'https://app.sacscloud.com', email: String(c.email), password_temporal: temporal };
+  /* SIEMPRE sacs5.sacscloud.com: el slug es el identificador del tenant, no un host. */
+  return { ok: true as const, cuenta, dias: o.dias, fin, url: 'https://sacs5.sacscloud.com', email: String(c.email), password_temporal: temporal };
 }
 
 /**

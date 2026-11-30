@@ -1125,7 +1125,7 @@ export const prerender = false;
           email: (document.getElementById('email') as HTMLInputElement).value,
           password: (document.getElementById('password') as HTMLInputElement).value,
           // El account_id (identificador interno) lo genera el backend del nombre
-          // del negocio. NO es una URL — todos entran por app.sacscloud.com.
+          // del negocio. NO es una URL — todos entran por sacs5.sacscloud.com.
           paymentMethodId: paymentMethod.id,
           planId: selectedPlan,
           billing: (giftParam || refAccountParam) ? 'annual' : 'monthly',

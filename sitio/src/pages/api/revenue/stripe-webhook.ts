@@ -375,7 +375,7 @@ async function handleGiftRedemption(sub: Stripe.Subscription) {
           data: {
             padrino: padrinoNombre,
             redentor: redentorNombre,
-            adminUrl: 'https://app.sacscloud.com',
+            adminUrl: 'https://sacs5.sacscloud.com',
           },
         });
         if (em?.ok) notifyDelivered = true;

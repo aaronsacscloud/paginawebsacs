@@ -331,9 +331,9 @@ const templates: Record<string, Template> = {
         <div style="background:#1a1a1a;color:#fff;padding:24px;border-radius:10px;margin:18px 0;text-align:center">
           <div style="font-size:0.6875rem;color:rgba(255,255,255,0.6);text-transform:uppercase;letter-spacing:0.10em;margin-bottom:10px">Cómo entrar</div>
           <p style="color:rgba(255,255,255,0.85);font-size:0.875rem;line-height:1.5;margin:0 0 16px">
-            Entra a <strong>app.sacscloud.com</strong> con tu email <strong>${d.email}</strong> y la contraseña temporal que te enviaremos por separado para máxima seguridad.
+            Entra a <strong>sacs5.sacscloud.com</strong> con tu email <strong>${d.email}</strong> y la contraseña temporal que te enviaremos por separado para máxima seguridad.
           </p>
-          <a href="${d.loginUrl || 'https://app.sacscloud.com'}" style="display:inline-block;background:#fff;color:#1a1a1a;padding:13px 26px;border-radius:6px;text-decoration:none;font-weight:700;font-size:0.875rem">Ir a app.sacscloud.com</a>
+          <a href="${d.loginUrl || 'https://sacs5.sacscloud.com'}" style="display:inline-block;background:#fff;color:#1a1a1a;padding:13px 26px;border-radius:6px;text-decoration:none;font-weight:700;font-size:0.875rem">Ir a sacs5.sacscloud.com</a>
         </div>
         <div style="background:#fafafa;border:1px solid #ececec;padding:14px 16px;border-radius:8px;margin:14px 0;font-size:0.8125rem;color:#555;line-height:1.6">
           <strong>Plan Fideliza incluye:</strong><br/>
@@ -347,7 +347,7 @@ const templates: Record<string, Template> = {
         <p style="color:#999;font-size:0.75rem;margin-top:24px;line-height:1.5;text-align:center">¿Necesitas ayuda? Responde este correo.<br/>Equipo Sacs · partners@sacscloud.com</p>
       </div>
     `,
-    text: `Tu cuenta SACS Plan Fideliza está activa. Entra a ${d.loginUrl || 'app.sacscloud.com'} con ${d.email}.`,
+    text: `Tu cuenta SACS Plan Fideliza está activa. Entra a ${d.loginUrl || 'sacs5.sacscloud.com'} con ${d.email}.`,
   }),
   partner_content_approved: (d) => ({
     subject: `✅ Contenido aprobado · +${d.puntos} puntos · ${d.tipo_label}`,
@@ -614,12 +614,12 @@ const templates: Record<string, Template> = {
       <div style="font-family:-apple-system,Segoe UI,Helvetica,sans-serif;max-width:560px;margin:0 auto;padding:24px;color:#1a1a1a">
         <h2 style="font-size:1.25rem;margin:0 0 12px">Tu cuenta está lista</h2>
         <p style="color:#555;line-height:1.55">Hola${d.nombre ? ' ' + esc(d.nombre) : ''}, ya puedes entrar a tu sistema:</p>
-        <p style="margin:16px 0"><a href="https://app.sacscloud.com/${esc(d.cuenta || '')}" style="display:inline-block;padding:13px 30px;background:#5B4BD6;color:#fff;border-radius:10px;text-decoration:none;font-weight:700">Entrar a mi cuenta</a></p>
+        <p style="margin:16px 0"><a href="https://sacs5.sacscloud.com" style="display:inline-block;padding:13px 30px;background:#5B4BD6;color:#fff;border-radius:10px;text-decoration:none;font-weight:700">Entrar a mi cuenta</a></p>
         <p style="color:#555;line-height:1.55">Lo que más ayuda la primera semana es una <b>sesión de configuración</b> con nuestro equipo: cargamos tu catálogo contigo y dejamos todo listo para tu primera venta.</p>
         ${d.agendar_url ? `<p style="margin:14px 0"><a href="${esc(d.agendar_url)}" style="color:#5B4BD6;font-weight:700">Agendar mi sesión de configuración →</a></p>` : ''}
         <p style="color:#999;font-size:.8125rem;margin-top:22px">Estos 30 días te acompañamos de cerca. Si algo no sale, contesta este correo y una persona te ayuda.</p>
       </div>`,
-    text: `Tu cuenta de Sacs está lista: https://app.sacscloud.com/${d.cuenta || ''}
+    text: `Tu cuenta de Sacs está lista: https://sacs5.sacscloud.com
 Agenda tu sesión de configuración: ${d.agendar_url || ''}`,
   }),
   onboarding_configura: (d) => ({

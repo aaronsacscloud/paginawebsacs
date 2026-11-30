@@ -22,7 +22,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 
     <div class="welcome-account">
       <span class="welcome-account-label">Entra aquí</span>
-      <a class="welcome-account-url" href="https://app.sacscloud.com" target="_blank">app.sacscloud.com</a>
+      <a class="welcome-account-url" href="https://sacs5.sacscloud.com" target="_blank">sacs5.sacscloud.com</a>
     </div>
 
     <div class="welcome-next">
@@ -32,7 +32,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
           <span class="welcome-step-num">1</span>
           <div>
             <strong>Entra a tu cuenta</strong>
-            <span id="welcome-step1-sub">Inicia sesión en app.sacscloud.com con tu correo y la contraseña que elegiste.</span>
+            <span id="welcome-step1-sub">Inicia sesión en sacs5.sacscloud.com con tu correo y la contraseña que elegiste.</span>
           </div>
         </div>
         <div class="welcome-step">
@@ -57,13 +57,13 @@ import BaseLayout from '../layouts/BaseLayout.astro';
       <span>Te enviamos un correo de verificación. Confírmalo para asegurar tu cuenta y no perder el acceso.</span>
     </div>
 
-    <a class="welcome-btn" href="https://app.sacscloud.com" target="_blank" id="welcome-btn">Ir a mi cuenta</a>
+    <a class="welcome-btn" href="https://sacs5.sacscloud.com" target="_blank" id="welcome-btn">Ir a mi cuenta</a>
     <a class="welcome-link" href="/">Volver al inicio</a>
   </div>
 </section>
 
 <script>
-  // Todos entran por app.sacscloud.com (el account_id es interno, no una URL).
+  // Todos entran por sacs5.sacscloud.com (el account_id es interno, no una URL).
   const p = new URLSearchParams(window.location.search);
   const pendiente = p.get('pendiente') === '1';
 

@@ -170,12 +170,12 @@ export const GUIA = {
         {
           "id": "p0-prep",
           "nombre": "Arranque con el equipo",
-          "donde": "app.sacscloud.com, con la cuenta de Agustín",
+          "donde": "sacs5.sacscloud.com, con la cuenta de Agustín",
           "para": "Entrar a la cuenta, confirmar que la suite está instalada y explicarle al equipo cómo será la sesión antes de empezar el primer proceso.",
           "pitch": "Vamos a recorrer en pantalla cómo se trabaja la consignación en el día a día, proceso por proceso, con un caso de prueba en la cuenta de la tienda. Las reglas ya las definió el dueño; aquí vemos que el sistema funcione como ustedes trabajan. Si algo no cuadra, confunde o falta, lo anotamos: al día siguiente se revisa y se pule. Cuando el proceso queda, lo firma el responsable y pasamos al siguiente.",
           "demostrar": [
             {
-              "h": "Entramos a app.sacscloud.com con la cuenta de Agustín.",
+              "h": "Entramos a sacs5.sacscloud.com con la cuenta de Agustín.",
               "d": "Entra a la cuenta de Vende Tu Closet."
             },
             {
@@ -193,7 +193,7 @@ export const GUIA = {
           ],
           "decidir": [],
           "noHace": [
-            "Antes de mostrar Buscar en SACS, confirmar que lo nuevo ya está publicado en app.sacscloud.com (el front se publica a mano).",
+            "Antes de mostrar Buscar en SACS, confirmar que lo nuevo ya está publicado en sacs5.sacscloud.com.",
             "Confirmar que la revisión diaria de vencimientos esté encendida para la cuenta vendetucloset.",
             "Cuatro avisos por WhatsApp de consignación (pieza disponible, venta revertida, recuperación y no auténtica) están apagados mientras Meta aprueba sus plantillas; por correo sí salen."
           ]
