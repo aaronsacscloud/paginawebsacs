@@ -359,18 +359,25 @@ export const POST: APIRoute = async ({ request, url }) => {
     // campaña in-app): external_reference outbound:<company>:<campana>. No es
     // una suscripción existente — se registra el cobro y se avisa al equipo
     // para materializar la venta (patrón de la bandeja de MP).
-    // Pago de una cuenta en PRUEBA GRATIS de sacs5 (/contratar, SOP-158532 lote 3):
-    // external_reference prueba:<slug>:<plan>:<ciclo>. Se anota el cobro, sacs5 convierte la
-    // prueba (la cuenta se abre sola) y el contacto pasa a cliente. Si sacs5 no la pudo
-    // convertir, se BORRA la marca del evento y se contesta 500: así Mercado Pago reintenta
-    // (todo el camino es idempotente: cobro por mp_payment_id, sacs5 por la referencia).
-    const pr = !m && !subPorPreapproval ? leerReferenciaPrueba(ref) : null;
+    // Pago de una cuenta en PRUEBA GRATIS de sacs5 (/contratar, SOP-158532 lote 3). `pago` es
+    // lo que respondió la API de Mercado Pago al consultar el id (obtenerPago, arriba), ya
+    // `approved`; cuenta, plan y ciclo salen SOLO de su external_reference
+    // prueba:<slug>:<plan>:<ciclo>. procesarPagoPrueba exige además que el monto sea el precio
+    // de ese plan calculado en el servidor. Si sacs5 no la pudo convertir por algo pasajero, se
+    // BORRA la marca del evento y se contesta 500 para que Mercado Pago reintente (todo es
+    // idempotente: cobro por mp_payment_id, sacs5 por la referencia); si es definitivo (no
+    // cuadra el monto, referencia de otra cuenta) se cierra con error y aviso, sin reintento.
+    const pr = !m && !subPorPreapproval && estado === 'approved' ? leerReferenciaPrueba(ref) : null;
     if (pr) {
       const res = await procesarPagoPrueba(pr, {
         id: String(pago.id), monto: Number(pago?.transaction_amount || 0), moneda: pago?.currency_id || 'MXN',
         metodo: pago?.payment_method_id || null, fecha: pago?.date_approved || pago?.date_created || null,
         email: pago?.payer?.email || null,
       });
+      if (!res.ok && res.definitivo) {
+        await cerrar('error', `pago de prueba gratis ${pr.slug}: ${res.error}`);
+        return ok({ registrado: false, prueba: pr.slug, error: res.error });
+      }
       if (!res.ok) {
         await supabase.from('crm_webhook_eventos').delete().eq('pasarela', 'mercadopago').eq('evento_id', eventoId);
         return new Response(JSON.stringify({ error: 'la cuenta no se pudo reactivar; reintentar' }), { status: 500, headers: { 'Content-Type': 'application/json' } });

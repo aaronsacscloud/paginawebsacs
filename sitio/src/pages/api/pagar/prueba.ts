@@ -23,7 +23,7 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
   if (!cuenta.ok) return json({ ok: false, mensaje: 'No encontramos tu cuenta. Escríbenos por WhatsApp y te ayudamos.' }, 404);
   if (cuenta.estado === 'convertida') return json({ ok: false, mensaje: 'Tu cuenta ya está contratada.' }, 409);
   try {
-    const r = await crearPagoPrueba({ slug, plan, ciclo, correo: cuenta.correo || null });
+    const r = await crearPagoPrueba({ slug, plan, ciclo });
     return json({ ok: true, link: r.link, monto: r.monto, simulado: r.simulado });
   } catch (e: any) {
     console.error('[pagar/prueba]', e?.message || e);

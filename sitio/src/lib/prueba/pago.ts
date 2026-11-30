@@ -8,10 +8,13 @@
  *   external_reference = prueba:<slug>:<plan>:<ciclo>
  *
  * Cuando Mercado Pago confirma el pago (webhook `payment` → `approved`), el
- * webhook llama a `procesarPagoPrueba`, que:
+ * webhook CONSULTA el pago a la API de Mercado Pago por su id (obtenerPago) y toma
+ * cuenta, plan y ciclo SOLO de la external_reference de ese pago (nunca del navegador);
+ * luego llama a `procesarPagoPrueba`, que primero exige que el monto cobrado sea el
+ * precio de ese plan y ciclo calculado aquí, y después:
  *   1. anota el cobro en crm_cobros_mp (idempotente por mp_payment_id),
  *   2. le pide a sacs5 convertir la prueba (`registro-prueba`, acción `convertir`,
- *      con el secreto): desbloquea la cuenta y termina el AXO sin topes. sacs5 es
+ *      con su secreto PROPIO REGISTRO_PRUEBA_PAGO_SECRET): desbloquea la cuenta y termina el AXO sin topes. sacs5 es
  *      idempotente por la referencia del pago, así que un aviso repetido no hace nada,
  *   3. marca al contacto como cliente en el CRM (como `convertirPrueba` de
  *      lib/crm/prueba.ts, pero SIN el puente a sacs3: la cuenta vive en sacs5).
@@ -101,7 +104,7 @@ export function leerTokenSimulado(tok: unknown): { ref: string; monto: number } 
  * Arma el cobro. Real: preferencia de Mercado Pago (sandbox si la conexión está en
  * modo prueba). Simulado: link a la página local de pago simulado.
  */
-export async function crearPagoPrueba(o: { slug: string; plan: Plan; ciclo: Ciclo; correo?: string | null }):
+export async function crearPagoPrueba(o: { slug: string; plan: Plan; ciclo: Ciclo }):
   Promise<{ link: string; monto: number; simulado: boolean }> {
   const monto = precio(o.plan, o.ciclo);
   const ref = referenciaPrueba(o.slug, o.plan.id, o.ciclo);
@@ -122,7 +125,6 @@ export async function crearPagoPrueba(o: { slug: string; plan: Plan; ciclo: Cicl
     body: JSON.stringify({
       items: [{ title: concepto, description: `Cuenta ${o.slug}`, quantity: 1, currency_id: 'MXN', unit_price: monto }],
       external_reference: ref,
-      payer: o.correo ? { email: o.correo } : undefined,
       notification_url: o2 + '/api/revenue/mercadopago-webhook',
       back_urls: { success: o2 + vuelta + 'listo', pending: o2 + vuelta + 'pendiente', failure: o2 + vuelta + 'fallo' },
       auto_return: 'approved',
@@ -147,10 +149,28 @@ export type PagoAprobado = {
  * (el webhook contesta 500 para que Mercado Pago lo reintente).
  */
 export async function procesarPagoPrueba(r: { slug: string; plan: string; ciclo: Ciclo }, pago: PagoAprobado):
-  Promise<{ ok: boolean; resultado?: string; repetida?: boolean; error?: string }> {
+  Promise<{ ok: boolean; resultado?: string; repetida?: boolean; error?: string; definitivo?: boolean }> {
   const cfg = config();
   const escribir = cfg.escribirCrm;
   const ref = referenciaPrueba(r.slug, r.plan, r.ciclo);
+
+  // El monto cobrado tiene que ser el precio de ESE plan y ciclo calculado aquí (data/plans.ts), en pesos. Si no cuadra
+  // no se convierte nada (alguien armó un cobro a mano o con otro precio): aviso urgente y fin, sin reintento.
+  const plan = planDe(r.plan);
+  const esperado = plan ? precio(plan, r.ciclo) : null;
+  const moneda = String(pago.moneda || 'MXN').toUpperCase();
+  if (esperado == null || moneda !== 'MXN' || Math.abs(Number(pago.monto) - esperado) > 1) {
+    const error = `el pago no cuadra: ${moneda} ${pago.monto} para ${r.plan} ${r.ciclo} (esperado ${esperado ?? 'plan inexistente'})`;
+    if (escribir) {
+      await notificar({
+        clave: `prueba_pago_no_cuadra:${pago.id}`, tipo: 'prueba_pago_no_cuadra', nivel: 'urgente',
+        titulo: `⚠️ Pago de prueba que no cuadra: cuenta ${r.slug}`,
+        detalle: `${error}. No se reactivó la cuenta: revisa el cobro ${pago.id} en Mercado Pago.`,
+        monto: Number(pago.monto) || 0, destino: 'cobros', metadata: { mp_payment_id: pago.id, cuenta: r.slug, plan: r.plan, ciclo: r.ciclo },
+      });
+    }
+    return { ok: false, error, definitivo: true };
+  }
 
   let contacto: any = null;
   if (escribir) {
@@ -179,6 +199,8 @@ export async function procesarPagoPrueba(r: { slug: string; plan: string; ciclo:
 
   if (!s5?.ok) {
     const error = String(s5?.mensaje || s5?.motivo || 'sin respuesta');
+    // Respuestas de negocio (no se arreglan reintentando): la referencia es de otra cuenta, o la cuenta no existe.
+    const definitivo = s5?.motivo === 'referencia_de_otra_cuenta' || s5?.motivo === 'no_existe' || s5?.motivo === 'datos';
     if (escribir) {
       await notificar({
         clave: `prueba_pago_sin_reactivar:${pago.id}`, tipo: 'prueba_pago_sin_reactivar', nivel: 'urgente',
@@ -188,7 +210,7 @@ export async function procesarPagoPrueba(r: { slug: string; plan: string; ciclo:
         metadata: { mp_payment_id: pago.id, cuenta: r.slug, plan: r.plan, ciclo: r.ciclo },
       });
     }
-    return { ok: false, error };
+    return { ok: false, error, definitivo };
   }
 
   if (escribir && contacto) {

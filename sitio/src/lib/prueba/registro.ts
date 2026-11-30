@@ -144,8 +144,12 @@ export function ubicacionDe(request: Request): Pick<Ctx, 'ciudad' | 'region' | '
 export async function llamarSacs5(body: Record<string, any>, ctx: Ctx, timeoutMs = 55_000): Promise<any> {
   const cfg = config();
   if (cfg.simulado) return simular(body, ctx);
-  if (!cfg.url || !cfg.secreto) {
-    console.error('[prueba] falta SACS5_REGISTRO_URL o REGISTRO_PRUEBA_SECRET');
+  // `convertir` (pagó) va con el secreto PROPIO de pagos (REGISTRO_PRUEBA_PAGO_SECRET, cabecera x-pago-secret); el de
+  // registro no convierte cuentas en sacs5. Solo lo usa el webhook de pagos (lib/prueba/pago.ts).
+  const esPago = body?.accion === 'convertir';
+  const secreto = esPago ? ENV('REGISTRO_PRUEBA_PAGO_SECRET') : cfg.secreto;
+  if (!cfg.url || !secreto) {
+    console.error(`[prueba] falta SACS5_REGISTRO_URL o ${esPago ? 'REGISTRO_PRUEBA_PAGO_SECRET' : 'REGISTRO_PRUEBA_SECRET'}`);
     return { ok: false, motivo: 'servicio', mensaje: 'El registro automático no está disponible ahorita.' };
   }
   const ctrl = new AbortController();
@@ -155,7 +159,7 @@ export async function llamarSacs5(body: Record<string, any>, ctx: Ctx, timeoutMs
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'x-registro-secret': cfg.secreto,
+        ...(esPago ? { 'x-pago-secret': secreto } : { 'x-registro-secret': secreto }),
         'x-visitante-ip': ctx.ip,
         'x-visitante-ua': ctx.ua.slice(0, 400),
         'user-agent': ctx.ua.slice(0, 400),
@@ -273,14 +277,16 @@ async function simular(b: Record<string, any>, ctx: Ctx): Promise<any> {
     if (slug.startsWith('normal')) return { ok: false, motivo: 'sin_prueba' };
     const negocio = slug.charAt(0).toUpperCase() + slug.slice(1);
     return { ok: true, tenant_slug: slug, negocio, estado: simConvertidas.has(slug) ? 'convertida' : 'vencida',
-      fin: new Date(Date.now() - 3_600_000).toISOString(), nombre: 'Cliente de prueba', correo: `dueno@${slug}.mx` };
+      fin: new Date(Date.now() - 3_600_000).toISOString(), nombre: 'Cliente', correo: `du•••@${slug}.mx` };
   }
   if (b.accion === 'convertir') {
     const slug = String(b.tenant_slug || '').toLowerCase();
     const ref = String(b.referencia || '');
     if (!slug || ref.length < 3) return { ok: false, motivo: 'datos', mensaje: 'Faltan la cuenta o la referencia del pago.' };
     const previa = simPagos.get(ref);
+    if (previa && previa.tenant_slug !== slug) return { ok: false, motivo: 'referencia_de_otra_cuenta', mensaje: 'Esa referencia ya se usó para otra cuenta.' };
     if (previa) return { ...previa, repetida: true };
+    if (slug.startsWith('normal')) return { ok: true, resultado: 'sin_prueba', tenant_slug: slug };   // no se guarda
     const resultado = simConvertidas.has(slug) ? 'ya_convertida' : 'convertida';
     if (resultado === 'convertida') simConvertidas.set(slug, new Date().toISOString());
     const r = { ok: true, resultado, tenant_slug: slug, convertida_en: simConvertidas.get(slug), desbloqueada: resultado === 'convertida', axo_plan: 'gratis' };
