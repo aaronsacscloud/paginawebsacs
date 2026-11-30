@@ -29,6 +29,7 @@ import {
 import { telefonoWhatsApp } from '../../../lib/telefono';
 import { resolverAtribucion } from '../../../lib/atribucion-marketing';
 import { WHATSAPP_NUMBER } from '../../../lib/whatsapp';
+import { anotarDestino, destinoDe, destinoParaSacs5 } from '../../../lib/prueba/dispositivo';
 
 export const prerender = false;
 
@@ -106,6 +107,8 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
   let ipFallback: string | null = null;
   try { ipFallback = clientAddress; } catch { /* en dev puede no existir */ }
   const ctx: Ctx = { ip: ipDe(request, ipFallback), ua: request.headers.get('user-agent') || '', ...ubicacionDe(request) };
+  // Prueba gratis en el teléfono: teléfono → la app del teléfono; tableta y computadora → la web (PRUEBA_MOVIL_REDIRECT).
+  anotarDestino(ctx, destinoDe(request, b?.dispositivo));
 
   if (!['codigo', 'crear', 'estado', 'continuar', 'saludo'].includes(accion)) return error('datos', 'Acción desconocida.', 400);
   // `continuar` (enlace del correo) crea la cuenta igual que `crear`: comparte su ventana de límite. `saludo` solo lee.
@@ -244,7 +247,7 @@ async function crearCuenta(
   verificacionId: string, codigo: string, ficha: Ficha | null, ctx: Ctx, cfg: ReturnType<typeof config>, desdeEnlace: boolean,
 ): Promise<Response> {
   const password = generarPassword();
-  const r = await llamarSacs5({ accion: 'crear', verificacion_id: verificacionId, codigo, password }, ctx, 120_000);
+  const r = await llamarSacs5({ accion: 'crear', verificacion_id: verificacionId, codigo, password, ...destinoParaSacs5(ctx) }, ctx, 120_000);
 
   // Por el enlace: quién es (CRM por la solicitud; en simulado, el simulador; si no, lo que diga sacs5).
   let quien: { contactId: string | null; nombre: string; negocio: string; giro: string; whatsapp: string; correo: string } | null = ficha
@@ -312,6 +315,7 @@ async function crearCuenta(
   return json({
     ok: true, estado: r.estado === 'creando' ? 'creando' : 'creada', tenant_slug: slug || null,
     entrar_url: magic || loginUrl, login_url: loginUrl, correo: quien.correo,
+    ...(destinoParaSacs5(ctx).destino ? { destino: 'movil' } : {}),
     ...(mostrarPassword ? { password: mostrarPassword } : {}),
     ...(desdeEnlace ? {
       // Ficha nueva para seguir el avance con `estado`, y lo justo para saludarlo.

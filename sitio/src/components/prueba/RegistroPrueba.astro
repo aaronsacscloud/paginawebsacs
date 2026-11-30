@@ -186,6 +186,8 @@ const giroInicial = giros.some((g) => g.valor === giroUrl) ? giroUrl : '';
           </div>
           <a class="pg-btn pg-btn-entrar" id="pg-entrar" href="https://sacs5.sacscloud.com/" hidden>Entrar a mi cuenta</a>
           <p class="pg-mini" id="pg-axo-nota" hidden>Al entrar, AXO te recibe y te guía paso a paso. Tienes 7 días con AXO ilimitado.</p>
+          <!-- Prueba gratis en el teléfono: entró a la app del teléfono; si en realidad está en una computadora, la web. -->
+          <a class="pg-link pg-entrar-web" id="pg-entrar-web" href="https://sacs5.sacscloud.com/" hidden>¿Estás en computadora? Abrir versión web</a>
         </div>
 
         <!-- REVISIÓN -->
@@ -272,6 +274,8 @@ const giroInicial = giros.some((g) => g.valor === giroUrl) ? giroUrl : '';
 .pg-btn[hidden] { display: none; }
 .pg-btn-entrar { background: var(--color-secondary-texto, #1A8F7A); }
 .pg-btn-entrar:hover { background: #157a68 !important; }
+.pg-entrar-web { align-self: center; font-size: 0.85rem; }
+#pg-entrar[hidden] ~ .pg-entrar-web { display: none; }
 .pg-btn-wa { background: #0B7A43; }
 .pg-btn-wa:hover { background: #096437 !important; }
 .pg-spin { width: 16px; height: 16px; border: 2px solid rgba(255,255,255,0.35); border-top-color: #fff; border-radius: 50%; animation: pg-gira 0.8s linear infinite; }
@@ -349,6 +353,7 @@ const giroInicial = giros.some((g) => g.valor === giroUrl) ? giroUrl : '';
 </style>
 
 <script>
+  import { pistaDelNavegador } from '../../lib/prueba/dispositivo';
   const API = '/api/prueba/registro';
   const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
   const WA_VENTAS = 'https://wa.me/525593027234?text=' + encodeURIComponent('Hola, me registré para la prueba gratis de Sacs.');
@@ -392,14 +397,33 @@ const giroInicial = giros.some((g) => g.valor === giroUrl) ? giroUrl : '';
     else { btn.disabled = false; btn.textContent = btn.dataset.txt || btn.textContent; }
   }
 
+  // Prueba gratis en el teléfono: cada llamada lleva la pista del navegador (teléfono, tableta o computadora); el servidor
+  // decide a dónde entra (lib/prueba/dispositivo.ts, interruptor PRUEBA_MOVIL_REDIRECT). Si entró a la app del teléfono,
+  // «¿Estás en computadora? Abrir versión web» repite la última creación pidiendo la web (sacs5 da otro enlace mágico).
+  const pista = pistaDelNavegador();
+  let ultimaCreacion: any = null;
   async function api(body: any) {
     try {
-      const r = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-      return await r.json();
+      const r = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ dispositivo: pista, ...body }) });
+      const res = await r.json();
+      if (body?.accion === 'crear' || body?.accion === 'continuar') {
+        ultimaCreacion = body;
+        const web = document.getElementById('pg-entrar-web');
+        if (web) web.hidden = !(res?.ok && res.destino === 'movil');
+      }
+      return res;
     } catch {
       return { ok: false, mensaje: 'No hay conexión. Revisa tu internet e intenta de nuevo.' };
     }
   }
+  document.getElementById('pg-entrar-web')?.addEventListener('click', async (e) => {
+    if (!ultimaCreacion) return;
+    e.preventDefault();
+    const a = e.currentTarget as HTMLAnchorElement;
+    a.textContent = 'Abriendo la versión web…';
+    const r = await api({ ...ultimaCreacion, dispositivo: 'computadora' });
+    location.href = r?.ok && r.entrar_url ? r.entrar_url : a.href;
+  });
 
   // ── Huella ligera y origen ──
   function dispositivoId() {

@@ -11,8 +11,11 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 import { breadcrumbList } from '../lib/breadcrumb';
 import { SITIO } from '../data/entidad';
 import { WHATSAPP_LEGIBLE, waLink } from '../lib/whatsapp';
+import { movilRedirectActivo, URL_MOVIL } from '../lib/prueba/dispositivo';
 
 const APP_URL = 'https://sacs5.sacscloud.com/';
+// En un teléfono (PRUEBA_MOVIL_REDIRECT=1) el botón lleva a la app del teléfono: lo cambia el script de abajo.
+const loginMovil = movilRedirectActivo() ? URL_MOVIL : undefined;
 
 const waSoporte = waLink('Hola, no puedo entrar a mi cuenta de Sacs. ¿Me ayudan?');
 
@@ -57,7 +60,7 @@ const faqSchema = {
       <span class="en-eyebrow">Acceso a tu cuenta</span>
       <h1 class="en-h1">Entrar a Sacs</h1>
       <p class="en-lead">Tu cuenta vive en <strong>sacs5.sacscloud.com</strong>. Entra ahí con tu correo y tu contraseña.</p>
-      <a href={APP_URL} class="en-cta" data-analytics="entrar-cta-app">
+      <a href={APP_URL} class="en-cta" data-analytics="entrar-cta-app" data-login-movil={loginMovil}>
         Entrar a mi cuenta
         <svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4 10h12M11 5l5 5-5 5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
       </a>
