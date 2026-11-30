@@ -189,6 +189,13 @@ export async function whatsappVerificado(contactId: string) {
     'Confirmó su WhatsApp con el código de la prueba gratis', { automatico: true });
 }
 
+/** Confirmó su correo con «Confirmar mi correo» (entró solo con WhatsApp, sacs5 20270501579500). */
+export async function correoConfirmado(contactId: string) {
+  const { data } = await supabase.from('contacts').select('company_id').eq('id', contactId).maybeSingle();
+  await actividad(contactId, (data as any)?.company_id || null, 'prueba_correo_confirmado',
+    'Confirmó su correo de la prueba gratis', { automatico: true });
+}
+
 /** Cuando sacs5 no da enlace mágico: el acceso por correo para que nunca se quede fuera. */
 export async function accesoPorCorreo(correo: string, nombre: string, loginUrl: string, password: string): Promise<boolean> {
   const r = REMITENTE();

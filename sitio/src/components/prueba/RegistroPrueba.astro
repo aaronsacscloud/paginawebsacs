@@ -5,11 +5,17 @@
  *
  * Tres pasos, como las maquetas aprobadas:
  *   1 Tus datos            → POST /api/prueba/registro {accion:'codigo'}
- *   2 Confirma tu código   → {accion:'crear'} con el código de 6 números que llegó al CORREO
- *                            (sacs5 manda dos: correo y WhatsApp; solo el del correo crea la
- *                            cuenta, el de WhatsApp solo confirma el número → 'falta_correo')
+ *   2 Confirma tu código   → {accion:'crear'} con el código de 6 números. DOS opciones (Aaron, 30-nov):
+ *                            por omisión llega al CORREO; «Mejor mándamelo por WhatsApp» lo manda
+ *                            por WhatsApp ({accion:'whatsapp'}, plantilla codigo_prueba_sacs). La misma
+ *                            casilla sirve para los dos y los dos crean la cuenta; con el de WhatsApp
+ *                            el correo queda por confirmar (al final: «Confirma tu correo…»).
  *   3 Entra                → avance en vivo ({accion:'estado'}) y «Entrar a mi cuenta»
  * Más el estado «revisión» (antifraude de sacs5): Fernanda le escribe.
+ *
+ * modo="confirmar" (/prueba-gratis/confirmar?r=…&t=…): el botón «Confirmar mi correo» del correo que
+ * reciben quienes entraron con WhatsApp. Pide un toque (los escáneres de correo abren los enlaces) y
+ * llama {accion:'confirmar', r, t}; la primera vez trae «Entrar a mi cuenta».
  *
  * modo="continuar" (/prueba-gratis/continuar?r=…&c=…): llegó por el botón «Continuar mi registro» del
  * correo (cerró la ventana o abrió el correo en otro equipo). Muestra «Confirmando tu registro…», llama
@@ -25,9 +31,10 @@
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import { businessSectors } from '../../data/navigation';
 
-interface Props { modo?: 'registro' | 'continuar' }
+interface Props { modo?: 'registro' | 'continuar' | 'confirmar' }
 const { modo = 'registro' } = Astro.props as Props;
 const continuar = modo === 'continuar';
+const confirmar = modo === 'confirmar';
 
 const giros = businessSectors
   .map((s) => ({ valor: s.href.split('/').filter(Boolean).pop() || '', label: s.label }))
@@ -37,7 +44,7 @@ const giroInicial = giros.some((g) => g.valor === giroUrl) ? giroUrl : '';
 ---
 
 <BaseLayout
-  title={continuar ? 'Confirmando tu registro · Sacs' : 'Prueba Sacs 7 días gratis'}
+  title={confirmar ? 'Confirma tu correo · Sacs' : continuar ? 'Confirmando tu registro · Sacs' : 'Prueba Sacs 7 días gratis'}
   description="Crea tu cuenta de Sacs en 2 minutos, sin tarjeta. Sucursal, caja y productos de ejemplo listos, y AXO para guiarte."
   noindex={true}
 >
@@ -47,7 +54,7 @@ const giroInicial = giros.some((g) => g.valor === giroUrl) ? giroUrl : '';
       <div class="pg-inner">
         <a href="/" class="pg-logo" aria-label="Sacs — Inicio">Sacs</a>
 
-        <ol class="pg-steps" aria-label="Pasos">
+        <ol class="pg-steps" aria-label="Pasos" hidden={confirmar}>
           <li data-paso="1" class:list={[continuar ? 'hecho' : 'activo']}><span>1</span> Tus datos</li>
           <li data-paso="2" class:list={[continuar && 'activo']}><span>2</span> Confirma tu código</li>
           <li data-paso="3"><span>3</span> Entra</li>
@@ -81,7 +88,36 @@ const giroInicial = giros.some((g) => g.valor === giroUrl) ? giroUrl : '';
           </div>
         </div>
 
-        <form id="pg-paso-1" class="pg-panel" novalidate hidden={continuar}>
+        <!-- «CONFIRMAR MI CORREO» (entró solo con WhatsApp) -->
+        <div id="pg-confirmar-correo" class="pg-panel" hidden={!confirmar}>
+          <div class="pg-confirmar" id="pg-cc-inicio">
+            <div class="pg-sobre" aria-hidden="true">
+              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="m22 7-10 6L2 7"/></svg>
+            </div>
+            <h1 class="pg-title">Confirma tu correo</h1>
+            <p class="pg-sub">Entraste a tu prueba con el código de tu WhatsApp. Un toque y tu correo queda confirmado: así puedes contratar Sacs cuando quieras y recuperar tu contraseña.</p>
+            <button type="button" class="pg-btn pg-btn-grande" id="pg-cc-btn">Confirmar mi correo</button>
+            <p class="pg-mini">Si tú no pediste una prueba de Sacs, cierra esta página: no pasa nada.</p>
+          </div>
+          <div class="pg-confirmando" id="pg-cc-cargando" hidden>
+            <span class="pg-anillo" aria-hidden="true"></span>
+            <h1 class="pg-title">Confirmando tu correo…</h1>
+          </div>
+          <div class="pg-confirmar" id="pg-cc-listo" hidden>
+            <div class="pg-ic" aria-hidden="true">✓</div>
+            <h1 class="pg-title" id="pg-cc-titulo">¡Listo! Tu correo quedó confirmado</h1>
+            <p class="pg-sub" id="pg-cc-sub">Ya puedes contratar Sacs cuando quieras. Tu prueba sigue igual, con todo lo que ya hiciste.</p>
+            <a class="pg-btn pg-btn-entrar" id="pg-cc-entrar" href="https://sacs5.sacscloud.com/">Entrar a mi cuenta</a>
+          </div>
+          <div class="pg-aviso" id="pg-cc-falla" hidden>
+            <div class="pg-ic pg-ic-alerta" aria-hidden="true">!</div>
+            <h1 class="pg-title" id="pg-cc-falla-titulo">No pudimos confirmar tu correo</h1>
+            <p class="pg-sub" id="pg-cc-falla-msj"></p>
+            <a class="pg-btn pg-btn-wa" id="pg-cc-falla-accion" href="https://wa.me/525593027234" target="_blank" rel="noopener">Escribir por WhatsApp</a>
+          </div>
+        </div>
+
+        <form id="pg-paso-1" class="pg-panel" novalidate hidden={continuar || confirmar}>
           <h1 class="pg-title">Prueba Sacs 7 días gratis</h1>
           <p class="pg-sub">Sin tarjeta. Tu cuenta queda lista para vender en 2 minutos.</p>
 
@@ -138,12 +174,20 @@ const giroInicial = giros.some((g) => g.valor === giroUrl) ? giroUrl : '';
 
         <!-- PASO 2 -->
         <form id="pg-paso-2" class="pg-panel" novalidate hidden>
-          <div class="pg-sobre" aria-hidden="true">
+          <div class="pg-sobre" id="pg-sobre-2" aria-hidden="true">
             <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="m22 7-10 6L2 7"/></svg>
           </div>
           <h1 class="pg-title" id="pg-titulo-2">Te mandamos un código</h1>
-          <p class="pg-sub">Escribe los 6 números que te llegaron a tu <b>correo</b>. Si no lo ves, revisa spam o promociones.</p>
+          <p class="pg-sub" id="pg-sub-2">Escribe los 6 números que te llegaron a tu <b>correo</b>. Si no lo ves, revisa spam o promociones.</p>
           <p class="pg-wa-ok" id="pg-wa-ok" hidden>✓ WhatsApp confirmado</p>
+          <!-- Dos opciones: el código llega al correo; si prefiere, se lo mandamos por WhatsApp (o de regreso al correo). -->
+          <div class="pg-canal" id="pg-canal" hidden>
+            <button type="button" class="pg-canal-btn" id="pg-canal-btn" data-ir="whatsapp">
+              <span class="pg-canal-ic" id="pg-canal-ic" aria-hidden="true"></span>
+              <span id="pg-canal-txt">Mejor mándamelo por WhatsApp</span>
+            </button>
+            <span class="pg-mini" id="pg-canal-nota">Cualquiera de los dos códigos sirve.</span>
+          </div>
 
           <div class="pg-codigo" id="pg-codigo">
             {[0, 1, 2, 3, 4, 5].map((i) => (
@@ -162,7 +206,7 @@ const giroInicial = giros.some((g) => g.valor === giroUrl) ? giroUrl : '';
             <span class="pg-mini" id="pg-quedan"></span>
           </div>
 
-          <div class="pg-tip">
+          <div class="pg-tip" id="pg-tip-correo">
             <b>¿Prefieres un clic?</b> El correo también trae el botón <b>«Continuar mi registro»</b>: funciona aunque cierres esta ventana o lo abras en tu celular.
             <a class="pg-abrir-correo" id="pg-abrir-correo" href="https://mail.google.com/mail/u/0/#inbox" target="_blank" rel="noopener" hidden>Abrir mi correo →</a>
           </div>
@@ -183,6 +227,10 @@ const giroInicial = giros.some((g) => g.valor === giroUrl) ? giroUrl : '';
             <p>Tu usuario es <b id="pg-pass-correo"></b> y tu contraseña:</p>
             <code id="pg-pass-valor"></code>
             <p class="pg-mini">También te la mandamos por correo. Cámbiala al entrar.</p>
+          </div>
+          <div class="pg-confirma-correo" id="pg-confirma-correo" role="note" hidden>
+            <b>Confirma tu correo con el botón que te mandamos para poder contratar.</b>
+            <span id="pg-confirma-correo-txt">Te lo mandamos a tu correo. Mientras tanto, tu prueba funciona completa.</span>
           </div>
           <a class="pg-btn pg-btn-entrar" id="pg-entrar" href="https://sacs5.sacscloud.com/" hidden>Entrar a mi cuenta</a>
           <p class="pg-mini" id="pg-axo-nota" hidden>Al entrar, AXO te recibe y te guía paso a paso. Tienes 7 días con AXO ilimitado.</p>
@@ -236,6 +284,7 @@ const giroInicial = giros.some((g) => g.valor === giroUrl) ? giroUrl : '';
 .pg-logo { display: inline-block; font-family: var(--font-logo); font-size: 1.75rem; font-weight: 700; color: var(--color-text-primary); text-decoration: none; margin-bottom: 20px; }
 
 .pg-steps { list-style: none; display: flex; flex-wrap: wrap; gap: 6px 14px; padding: 0; margin: 0 0 20px; font-size: 0.78rem; color: var(--color-text-tertiary); }
+.pg-steps[hidden] { display: none; }
 .pg-steps li { display: flex; align-items: center; gap: 6px; }
 .pg-steps li span { width: 20px; height: 20px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 0.7rem; font-weight: 700; background: #f1f2f4; color: var(--color-text-tertiary); }
 .pg-steps li.activo { color: var(--color-text-primary); font-weight: 700; }
@@ -334,6 +383,21 @@ const giroInicial = giros.some((g) => g.valor === giroUrl) ? giroUrl : '';
 .pg-pass p { margin: 0 0 6px; font-size: 0.875rem; }
 .pg-pass code { display: block; font-size: 1.1rem; font-weight: 700; letter-spacing: 1px; margin-bottom: 6px; user-select: all; }
 
+.pg-sobre.pg-sobre-wa { background: #F0FAF4; color: #0B7A43; }
+.pg-sobre svg { width: 26px; height: 26px; }
+.pg-canal { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: -2px 0 2px; }
+.pg-canal[hidden] { display: none; }
+.pg-canal-btn { display: inline-flex; align-items: center; gap: 8px; font: inherit; font-size: 0.9rem; font-weight: 700; padding: 9px 14px; border-radius: var(--radius-full); border: 1.5px solid #BBE5CB; background: #F0FAF4; color: #0B6B3A; cursor: pointer; transition: background var(--duration-fast), border-color var(--duration-fast); }
+.pg-canal-btn:hover:not(:disabled) { background: #E2F5EA; border-color: #8FD3AB; }
+.pg-canal-btn:disabled { opacity: 0.6; cursor: progress; }
+.pg-canal-btn[data-ir="correo"] { border-color: #C7D2FE; background: #F4F6FC; color: #1E40AF; }
+.pg-canal-btn[data-ir="correo"]:hover:not(:disabled) { background: #EAEFFC; border-color: #A5B4FC; }
+.pg-canal-ic { display: inline-flex; width: 18px; height: 18px; }
+.pg-canal-ic svg { width: 18px; height: 18px; }
+.pg-tip[hidden] { display: none; }
+.pg-confirma-correo { display: flex; flex-direction: column; gap: 4px; font-size: 0.9rem; line-height: 1.5; color: #7C4A03; background: #FFF8E6; border: 1px solid #F6D58E; border-radius: 12px; padding: 12px 14px; }
+.pg-confirma-correo[hidden] { display: none; }
+.pg-confirma-correo b { color: #5C3700; }
 .pg-centro { align-items: center; text-align: center; }
 .pg-ic { width: 56px; height: 56px; border-radius: 50%; background: rgba(42,181,160,0.12); color: var(--color-secondary-texto, #1A8F7A); display: flex; align-items: center; justify-content: center; font-size: 1.6rem; font-weight: 800; }
 .pg-centro .pg-btn { align-self: stretch; }
@@ -358,7 +422,7 @@ const giroInicial = giros.some((g) => g.valor === giroUrl) ? giroUrl : '';
   const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
   const WA_VENTAS = 'https://wa.me/525593027234?text=' + encodeURIComponent('Hola, me registré para la prueba gratis de Sacs.');
 
-  const paneles = ['pg-continuar', 'pg-paso-1', 'pg-paso-2', 'pg-paso-3', 'pg-revision'];
+  const paneles = ['pg-continuar', 'pg-confirmar-correo', 'pg-paso-1', 'pg-paso-2', 'pg-paso-3', 'pg-revision'];
   const modo = $('pg-raiz').dataset.modo || 'registro';
   const PREFILL = 'sacs_prueba_prefill';
   const primerNombre = (n: string) => {
@@ -530,12 +594,67 @@ const giroInicial = giros.some((g) => g.valor === giroUrl) ? giroUrl : '';
     }
     reenviosQuedan = MAX_REENVIOS;
     $('pg-wa-ok').hidden = true;
+    canal = 'correo';
     entrarPaso2(r);
   });
 
   // ── Paso 2: código ──
   const cajas = Array.from(document.querySelectorAll<HTMLInputElement>('#pg-codigo input'));
   let reloj: number | undefined;
+  // Por dónde le dijimos que llegó el código: 'correo' (por omisión) o 'whatsapp' (si tocó «Mejor mándamelo por WhatsApp»).
+  let canal: 'correo' | 'whatsapp' = 'correo';
+  let waYaSalio = false;   // el código de WhatsApp de ESTA ficha ya se mandó (no se manda dos veces)
+  const IC_WA = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2Zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.8 11.8 0 0 0 4.5 4c1.7.7 2.3.8 3.2.6a2.7 2.7 0 0 0 1.8-1.3 2.2 2.2 0 0 0 .2-1.3c-.1-.1-.3-.2-.5-.3Z"/></svg>';
+  const IC_CORREO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="m22 7-10 6L2 7"/></svg>';
+
+  /** Pinta el paso 2 según por dónde llegó el código; la casilla es la misma para los dos. */
+  function pintarCanal() {
+    const t = $('pg-titulo-2');
+    const s = $('pg-sub-2');
+    const b = document.createElement('b');
+    if (canal === 'whatsapp') {
+      t.textContent = 'Te mandamos el código a tu WhatsApp ';
+      b.textContent = datos.whatsappLegible || datos.whatsapp; t.appendChild(b);
+      s.innerHTML = 'Escribe los 6 números que te llegaron por <b>WhatsApp</b>, de parte de Sacs.';
+    } else {
+      t.textContent = 'Te mandamos el código a tu correo ';
+      b.textContent = datos.correo; t.appendChild(b);
+      s.innerHTML = 'Escribe los 6 números que te llegaron a tu <b>correo</b>. Si no lo ves, revisa spam o promociones.';
+    }
+    const btn = $<HTMLButtonElement>('pg-canal-btn');
+    btn.dataset.ir = canal === 'whatsapp' ? 'correo' : 'whatsapp';
+    $('pg-canal-ic').innerHTML = canal === 'whatsapp' ? IC_CORREO : IC_WA;
+    $('pg-canal-txt').textContent = canal === 'whatsapp' ? 'Mejor uso el código de mi correo' : 'Mejor mándamelo por WhatsApp';
+    $('pg-tip-correo').hidden = canal === 'whatsapp';
+    const sobre = $('pg-sobre-2');
+    sobre.classList.toggle('pg-sobre-wa', canal === 'whatsapp');
+    sobre.innerHTML = canal === 'whatsapp' ? IC_WA : IC_CORREO;
+  }
+
+  async function mandarPorWhatsApp(): Promise<boolean> {
+    if (waYaSalio) return true;
+    const r = await api({ accion: 'whatsapp', ficha });
+    if (!r?.ok) { errorEn(2, r); return false; }
+    waYaSalio = true;
+    return true;
+  }
+
+  $('pg-canal-btn').addEventListener('click', async () => {
+    errorEn(2, null);
+    const btn = $<HTMLButtonElement>('pg-canal-btn');
+    if (btn.dataset.ir === 'correo') { canal = 'correo'; pintarCanal(); cajas[0].focus(); return; }
+    // (sin `cargando`: ese reemplaza el contenido del botón y aquí lleva su ícono y su texto)
+    btn.disabled = true;
+    $('pg-canal-txt').textContent = 'Enviando por WhatsApp…';
+    const ok = await mandarPorWhatsApp();
+    btn.disabled = false;
+    if (!ok) { pintarCanal(); return; }
+    canal = 'whatsapp';
+    pintarCanal();
+    cajas.forEach((c) => (c.value = ''));
+    cajas[0].focus();
+    try { (window as any).posthog?.capture?.('prueba_codigo_whatsapp'); } catch {}
+  });
 
   // sacs5 permite 5 reenvíos por solicitud (el 6.º responde 'limite').
   const MAX_REENVIOS = 5;
@@ -543,11 +662,12 @@ const giroInicial = giros.some((g) => g.valor === giroUrl) ? giroUrl : '';
 
   function entrarPaso2(r: any) {
     ficha = r.ficha;
+    waYaSalio = !!r.whatsapp_enviado;
     if (r.simulado) $('pg-sim').hidden = false;
-    const t = $('pg-titulo-2');
-    t.textContent = 'Te mandamos un código a ';
-    const b = document.createElement('b'); b.textContent = datos.correo; t.appendChild(b);
-    if (r.whatsapp_enviado) t.appendChild(document.createTextNode(' y a tu WhatsApp'));
+    // Si el correo no salió, el código ya se mandó por WhatsApp: se arranca en WhatsApp.
+    if (r.correo_enviado === false && r.whatsapp_enviado) canal = 'whatsapp';
+    $('pg-canal').hidden = !r.whatsapp_disponible;
+    pintarCanal();
     $('pg-quedan').textContent = reenviosQuedan < MAX_REENVIOS && reenviosQuedan > 0
       ? `Te ${reenviosQuedan === 1 ? 'queda 1 reenvío' : `quedan ${reenviosQuedan} reenvíos`}` : '';
     cajas.forEach((c) => (c.value = ''));
@@ -703,6 +823,8 @@ const giroInicial = giros.some((g) => g.valor === giroUrl) ? giroUrl : '';
     }
     reenviosQuedan -= 1;
     entrarPaso2(r);
+    // Si estaba en WhatsApp, el código nuevo también se le manda por ahí (el anterior ya no sirve).
+    if (canal === 'whatsapp') await mandarPorWhatsApp();
   });
   $('pg-volver').addEventListener('click', () => { clearInterval(reloj); mostrar('pg-paso-1', 1); });
 
@@ -758,8 +880,18 @@ const giroInicial = giros.some((g) => g.valor === giroUrl) ? giroUrl : '';
         : 'Tu negocio ya tiene su sucursal, su caja y productos de ejemplo para practicar.';
       const a = $<HTMLAnchorElement>('pg-entrar');
       a.href = r.entrar_url || r.login_url;
-      a.hidden = false;
-      $('pg-axo-nota').hidden = false;
+      // Entró con el código de WhatsApp: su correo queda por confirmar. Sin enlace mágico no puede entrar todavía
+      // (sacs5 pide el correo confirmado para entrar con contraseña): entra con el botón del correo.
+      const porConfirmar = !!r.correo_por_confirmar;
+      a.hidden = porConfirmar && r.con_enlace === false;
+      $('pg-axo-nota').hidden = a.hidden;
+      if (porConfirmar) {
+        const correo = r.correo || datos.correo;
+        $('pg-confirma-correo-txt').textContent = a.hidden
+          ? `Te lo mandamos a ${correo}. Al confirmarlo entras a tu cuenta desde ese mismo botón.`
+          : `Te lo mandamos a ${correo}. Mientras tanto, tu prueba funciona completa.`;
+        $('pg-confirma-correo').hidden = false;
+      }
       if (r.password) {
         $('pg-pass-correo').textContent = r.correo || datos.correo;
         $('pg-pass-valor').textContent = r.password;
@@ -857,6 +989,48 @@ const giroInicial = giros.some((g) => g.valor === giroUrl) ? giroUrl : '';
     $('pg-continuar-falla').hidden = false;
   }
 
+  // ── Llegó por «Confirmar mi correo» (entró solo con WhatsApp) ──
+  // Tampoco se confirma al abrir: un escáner de correo no debe confirmar el correo de una cuenta que la persona no pidió.
+  function confirmarCorreo() {
+    const q = new URLSearchParams(location.search);
+    const r = q.get('r') || '';
+    const tk = q.get('t') || '';
+    try { history.replaceState(null, '', location.pathname); } catch {}
+    $('pg-cc-btn').addEventListener('click', async () => {
+      $('pg-cc-inicio').hidden = true;
+      $('pg-cc-cargando').hidden = false;
+      const res = await api({ accion: 'confirmar', r, t: tk });
+      $('pg-cc-cargando').hidden = true;
+      if (res?.simulado) $('pg-sim').hidden = false;
+      if (res?.ok) {
+        const quien = res.nombre ? `, ${res.nombre}` : '';
+        const a = $<HTMLAnchorElement>('pg-cc-entrar');
+        a.href = res.entrar_url || 'https://sacs5.sacscloud.com/';
+        if (res.estado === 'revision' || res.estado === 'creando') {
+          $('pg-cc-titulo').textContent = `¡Gracias${quien}! Tu correo quedó confirmado`;
+          $('pg-cc-sub').textContent = 'Fernanda de ventas te escribe por WhatsApp en cuanto tu cuenta esté lista.';
+          a.hidden = true;
+        } else if (res.ya_confirmado) {
+          $('pg-cc-titulo').textContent = `Tu correo ya estaba confirmado${quien}`;
+          $('pg-cc-sub').textContent = 'Entra con tu correo; si no tienes contraseña, toca «¿Olvidaste tu contraseña?» y te llega una al momento.';
+          a.textContent = 'Ir a Sacs';
+        } else {
+          $('pg-cc-titulo').textContent = `¡Listo${quien}! Tu correo quedó confirmado`;
+        }
+        $('pg-cc-listo').hidden = false;
+        try { (window as any).posthog?.capture?.('prueba_correo_confirmado'); } catch {}
+        return;
+      }
+      $('pg-cc-falla-msj').textContent = res?.mensaje || 'Algo salió mal. Intenta de nuevo en un momento.';
+      if (res?.accion?.url) {
+        const a = $<HTMLAnchorElement>('pg-cc-falla-accion');
+        a.href = res.accion.url; a.textContent = res.accion.texto;
+      }
+      $('pg-cc-falla').hidden = false;
+    }, { once: true });
+  }
+
   if (modo === 'continuar') continuarDesdeCorreo();
+  else if (modo === 'confirmar') confirmarCorreo();
   else rellenar();
 </script>

@@ -2,10 +2,15 @@
 //
 //   POST /api/prueba/registro   (sin sesión; JSON)
 //   {accion:'codigo', nombre, negocio, giro, whatsapp, correo, huella, origen, tiempo_llenado_ms}
-//     → {ok:true, ficha, correo_enviado, whatsapp_enviado, vence_en} | {ok:false, motivo, mensaje, campo?}
-//     (también es el REENVÍO: mismos WhatsApp y correo → misma solicitud, máx. 5)
-//   {accion:'crear', ficha, codigo} → {ok:true, estado:'creada'|'creando'|'revision', entrar_url?, login_url?, password?}
-//     SOLO el código del CORREO crea la cuenta; el de WhatsApp da {ok:false, motivo:'falta_correo'}.
+//     → {ok:true, ficha, correo_enviado, whatsapp_disponible, whatsapp_enviado, vence_en} | {ok:false, motivo, mensaje, campo?}
+//     (también es el REENVÍO: mismos WhatsApp y correo → misma solicitud, máx. 5). El código va al CORREO; el de WhatsApp
+//     queda CIFRADO en la ficha y sale solo si la persona toca «Mejor mándamelo por WhatsApp» (o si el correo no salió).
+//   {accion:'whatsapp', ficha}      → {ok, whatsapp_enviado}  manda el código de WhatsApp (plantilla codigo_prueba_sacs)
+//   {accion:'crear', ficha, codigo} → {ok:true, estado:'creada'|'creando'|'revision', entrar_url?, login_url?, password?,
+//     correo_por_confirmar?}  Cualquiera de los dos códigos crea la cuenta (Aaron 30-nov); con el de WhatsApp el correo
+//     queda por confirmar (sacs5 le manda «Confirma tu correo»; sin confirmarlo no contrata).
+//   {accion:'confirmar', r, t}      → enlace «Confirmar mi correo» (/prueba-gratis/confirmar?r=…&t=…), tras un toque:
+//     {ok, estado, entrar_url?, nombre?, ya_confirmado} | {ok:false, motivo:'enlace_invalido'|'vencido'|'liberado'…}
 //   {accion:'estado', ficha}        → {ok, listo, pasos:{sucursal, productos, axo}}
 //   {accion:'saludo', r}            → {ok, nombre?}  solo el primer nombre para «Hola …, confirma»; NO crea nada
 //   {accion:'continuar', r, c}      → lo mismo que 'crear' + {ficha, nombre, negocio, giro}
@@ -24,7 +29,8 @@
 import type { APIRoute } from 'astro';
 import {
   config, ipDe, ubicacionDe, limiteLocal, llamarSacs5, firmarFicha, leerFicha, generarPassword,
-  normalizarEstado, limpio, correoValido, verificacionValida, datosSimulados, type Ctx, type Ficha,
+  normalizarEstado, limpio, correoValido, verificacionValida, datosSimulados, cifrarCodigo, descifrarCodigo,
+  type Ctx, type Ficha,
 } from '../../../lib/prueba/registro';
 import { telefonoWhatsApp } from '../../../lib/telefono';
 import { resolverAtribucion } from '../../../lib/atribucion-marketing';
@@ -56,7 +62,7 @@ function mensajeAmable(motivo: string, mensaje?: string | null) {
       mensaje: 'Ese correo ya tiene una cuenta de Sacs. Entra con tu usuario o recupera tu contraseña.',
       accion: { texto: 'Entrar a mi cuenta', url: LOGIN_SACS5 },
     };
-    case 'codigo': return { mensaje: 'El código no es correcto. Revisa el que te llegó a tu correo e intenta otra vez.' };
+    case 'codigo': return { mensaje: 'El código no es correcto. Revisa el que te llegó e intenta otra vez.' };
     case 'falta_correo': return { mensaje: 'Ese es el código de WhatsApp: tu número quedó confirmado. Para crear tu cuenta escribe el código que te llegó a tu correo.' };
     case 'vencido': return { mensaje: 'Tu código ya venció o se acabaron los intentos. Pide uno nuevo con «Reenviar código».' };
     // Solo por el enlace del correo:
@@ -79,6 +85,23 @@ function mensajeAmable(motivo: string, mensaje?: string | null) {
     case 'revision': return {
       mensaje: 'Ya tenemos tu solicitud. Fernanda de ventas te escribe en unos minutos para activar tu prueba.',
       accion: { texto: 'Escribir por WhatsApp', url: WA_VENTAS('Hola, me registré para la prueba gratis de Sacs.') },
+    };
+    // Solo por el enlace «Confirmar mi correo»:
+    case 'enlace_invalido_confirmar': return {
+      mensaje: 'Este enlace está incompleto o ya no es el más reciente. Ábrelo directo desde el correo «Confirma tu correo».',
+      accion: { texto: 'Escribir por WhatsApp', url: WA_VENTAS('Hola, no pude confirmar mi correo de la prueba gratis de Sacs.') },
+    };
+    case 'vencido_confirmar': return {
+      mensaje: 'Este enlace ya venció. Escríbele a Fernanda y te manda otro.',
+      accion: { texto: 'Escribir por WhatsApp', url: WA_VENTAS('Hola, mi enlace para confirmar mi correo de Sacs venció.') },
+    };
+    case 'liberado': return {
+      mensaje: 'Este correo ya se usó para crear otra cuenta de Sacs. Escríbele a Fernanda y te ayuda.',
+      accion: { texto: 'Escribir por WhatsApp', url: WA_VENTAS('Hola, quiero ayuda con mi prueba gratis de Sacs.') },
+    };
+    case 'whatsapp_no_salio': return {
+      mensaje: 'No pudimos mandarte el código por WhatsApp. Usa el que te llegó a tu correo o escríbele a Fernanda.',
+      accion: { texto: 'Escribir por WhatsApp', url: WA_VENTAS('Hola, quiero activar mi prueba gratis de Sacs.') },
     };
     case 'envio': return {
       mensaje: 'No pudimos mandarte el código. Escríbele a Fernanda de ventas y te activa tu prueba.',
@@ -110,9 +133,33 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
   // Prueba gratis en el teléfono: teléfono → la app del teléfono; tableta y computadora → la web (PRUEBA_MOVIL_REDIRECT).
   anotarDestino(ctx, destinoDe(request, b?.dispositivo));
 
-  if (!['codigo', 'crear', 'estado', 'continuar', 'saludo'].includes(accion)) return error('datos', 'Acción desconocida.', 400);
-  // `continuar` (enlace del correo) crea la cuenta igual que `crear`: comparte su ventana de límite. `saludo` solo lee.
-  if (limiteLocal(ctx.ip, accion === 'continuar' ? 'crear' : accion === 'saludo' ? 'estado' : accion)) return error('limite', null, 429);
+  if (!['codigo', 'crear', 'estado', 'continuar', 'saludo', 'whatsapp', 'confirmar'].includes(accion)) return error('datos', 'Acción desconocida.', 400);
+  // `continuar` (enlace del correo) y `confirmar` (enlace «Confirmar mi correo») comparten la ventana de `crear`. `saludo` solo lee.
+  if (limiteLocal(ctx.ip, accion === 'continuar' || accion === 'confirmar' ? 'crear' : accion === 'saludo' ? 'estado' : accion)) return error('limite', null, 429);
+
+  // ── Enlace «Confirmar mi correo» (entró solo con WhatsApp), tras el toque ──
+  if (accion === 'confirmar') {
+    const r = String(b.r || '').trim();
+    const tok = String(b.t || '').trim().toLowerCase();
+    if (!verificacionValida(r) || !/^[0-9a-f]{64}$/.test(tok)) return error('enlace_invalido_confirmar');
+    const s = await llamarSacs5({ accion: 'confirmar_correo', verificacion_id: r, token: tok }, ctx, 20_000);
+    if (!s?.ok) {
+      const m = String(s?.motivo || 'servicio');
+      return error(m === 'enlace_invalido' ? 'enlace_invalido_confirmar' : m === 'vencido' ? 'vencido_confirmar' : m, s?.mensaje,
+        200, cfg.simulado ? { simulado: true } : {});
+    }
+    if (cfg.escribirCrm) {
+      const c = await (await crm()).contactoDeVerificacion(r, s.correo ? String(s.correo) : null);
+      if (c?.contactId) await (await crm()).correoConfirmado(c.contactId);
+    }
+    const magic = s.acceso?.magic_link ? String(s.acceso.magic_link) : null;
+    return json({
+      ok: true, estado: String(s.estado || 'creada'), ya_confirmado: !!s.ya_confirmado,
+      entrar_url: magic || String(s.login_url || LOGIN_SACS5), con_enlace: !!magic,
+      nombre: primerNombre(String(s.nombre || '')), correo: s.correo ? String(s.correo) : null,
+      ...(cfg.simulado ? { simulado: true } : {}),
+    });
+  }
 
   // ── Enlace del correo, antes del toque: solo el primer nombre para saludar ──
   if (accion === 'saludo') {
@@ -180,30 +227,30 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
       return error(motivo, r?.mensaje, 200, r?.campo ? { campo: String(r.campo) } : {});
     }
 
-    // Dos códigos: el del CORREO lo manda sacs5 (y es el único que crea la cuenta);
-    // el de WhatsApp vuelve en `codigo` y lo manda la página con su plantilla. Es
-    // una señal extra (confirma el número), no un requisito para entrar. Sin
-    // plantilla aprobada simplemente no sale: NO se manda por correo, porque ese
-    // código no crea la cuenta y confundiría al cliente.
+    // Dos códigos y DOS opciones (Aaron, 30-nov): el del CORREO lo manda sacs5 siempre; el de WhatsApp vuelve en `codigo`
+    // y NO se manda solo: queda cifrado en la ficha y sale cuando la persona toca «Mejor mándamelo por WhatsApp» (acción
+    // `whatsapp`, plantilla codigo_prueba_sacs). Cualquiera de los dos crea la cuenta. Si el correo no salió, se manda el de
+    // WhatsApp de una vez para que pueda seguir.
     let contactId: string | null = null;
     const correoEnviado = r.correo_enviado !== false;
-    let whatsappEnviado = cfg.simulado && !!r.codigo;
+    const codigoWa = r.codigo ? String(r.codigo) : '';
+    let whatsappEnviado = false;
     if (cfg.escribirCrm) {
       const m = await crm();
       const c = await m.asegurarContacto(datos);
       contactId = c?.contactId || null;
-      if (r.codigo) whatsappEnviado = await m.codigoPorWhatsApp(whatsapp, String(r.codigo));
-    }
-    // El correo es lo único que crea la cuenta: si no salió, no hay forma de seguir sola.
-    if (!correoEnviado) return error('envio');
+      if (!correoEnviado && codigoWa) whatsappEnviado = await m.codigoPorWhatsApp(whatsapp, codigoWa);
+    } else if (cfg.simulado && !correoEnviado && codigoWa) whatsappEnviado = true;
+    // Sin correo ni WhatsApp no hay forma de seguir sola.
+    if (!correoEnviado && !whatsappEnviado) return error('envio');
 
     const ficha = firmarFicha({
       v: String(r.verificacion_id), c: contactId, n: nombre, g: negocio, gi: giro, t: whatsapp, e: correo,
-      x: Date.now() + 2 * 3_600_000,
+      x: Date.now() + 2 * 3_600_000, ...(codigoWa ? { w: cifrarCodigo(codigoWa) } : {}),
     });
     return json({
       ok: true, ficha, vence_en: r.vence_en || null,
-      correo_enviado: correoEnviado, whatsapp_enviado: whatsappEnviado,
+      correo_enviado: correoEnviado, whatsapp_enviado: whatsappEnviado, whatsapp_disponible: !!codigoWa,
       ...(cfg.simulado ? { simulado: true } : {}),
     });
   }
@@ -219,6 +266,15 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
   // Los pasos 2 y 3 necesitan la ficha firmada del paso 1.
   const ficha = leerFicha(b.ficha);
   if (!ficha) return error('vencido');
+
+  // ── Paso 2: «Mejor mándamelo por WhatsApp» ──────────────────────────────
+  if (accion === 'whatsapp') {
+    const cod = descifrarCodigo(ficha.w);
+    if (!cod) return error('whatsapp_no_salio');
+    const enviado = cfg.simulado ? true : cfg.escribirCrm ? await (await crm()).codigoPorWhatsApp(ficha.t, cod) : false;
+    if (!enviado) return error('whatsapp_no_salio');
+    return json({ ok: true, whatsapp_enviado: true, ...(cfg.simulado ? { simulado: true } : {}) });
+  }
 
   // ── Paso 2: código → crear la cuenta ────────────────────────────────────
   if (accion === 'crear') {
@@ -284,6 +340,7 @@ async function crearCuenta(
       if (motivo === 'codigo') motivo = 'enlace_viejo';
       return error(motivo, r?.mensaje);
     }
+    // (falta_correo ya no existe en sacs5 desde 20270501579500; se deja por si llega de una versión anterior)
     if (motivo === 'falta_correo' && cfg.escribirCrm && quien.contactId) await (await crm()).whatsappVerificado(quien.contactId);
     return error(motivo, r?.mensaje, 200, {
       ...(r?.intentos_restantes != null ? { intentos_restantes: Number(r.intentos_restantes) } : {}),
@@ -295,6 +352,7 @@ async function crearCuenta(
 
   const datos = { nombre: quien.nombre, negocio: quien.negocio, whatsapp: quien.whatsapp, correo: quien.correo };
   if (r.estado === 'revision') {
+    if (cfg.escribirCrm && quien.contactId && r.canal === 'whatsapp') await (await crm()).whatsappVerificado(quien.contactId);
     if (cfg.escribirCrm) await (await crm()).pruebaEnRevision(quien.contactId, datos, String(r.motivo || r.mensaje || 'revisión antifraude'), 'crear');
     return json({ ok: true, estado: 'revision' });
   }
@@ -302,11 +360,15 @@ async function crearCuenta(
   const slug = String(r.tenant_slug || '');
   const loginUrl = String(r.login_url || LOGIN_SACS5);
   const magic = r.acceso?.magic_link ? String(r.acceso.magic_link) : null;
+  // Entró con el código de WhatsApp: su correo queda por confirmar (sacs5 ya le mandó «Confirma tu correo»).
+  const porConfirmar = r.canal === 'whatsapp' && r.correo_por_confirmar !== false;
   if (cfg.escribirCrm && quien.contactId && slug) await (await crm()).pruebaCreada(quien.contactId, slug, { vence: r.prueba_fin || r.vence || null });
+  if (cfg.escribirCrm && quien.contactId && r.canal === 'whatsapp') await (await crm()).whatsappVerificado(quien.contactId);
 
-  // Sin enlace mágico, la contraseña se le muestra una vez y se le manda por correo.
+  // Sin enlace mágico, la contraseña se le muestra una vez y se le manda por correo. Con el correo por confirmar no:
+  // sacs5 no deja entrar con contraseña hasta confirmarlo (entra con el enlace de «Confirma tu correo»).
   let mostrarPassword: string | null = null;
-  if (!magic) {
+  if (!magic && !porConfirmar) {
     mostrarPassword = password;
     if (cfg.escribirCrm && quien.correo) await (await crm()).accesoPorCorreo(quien.correo, quien.nombre, loginUrl, password);
   }
@@ -316,6 +378,7 @@ async function crearCuenta(
     ok: true, estado: r.estado === 'creando' ? 'creando' : 'creada', tenant_slug: slug || null,
     entrar_url: magic || loginUrl, login_url: loginUrl, correo: quien.correo,
     ...(destinoParaSacs5(ctx).destino ? { destino: 'movil' } : {}),
+    ...(porConfirmar ? { correo_por_confirmar: true, con_enlace: !!magic } : {}),
     ...(mostrarPassword ? { password: mostrarPassword } : {}),
     ...(desdeEnlace ? {
       // Ficha nueva para seguir el avance con `estado`, y lo justo para saludarlo.

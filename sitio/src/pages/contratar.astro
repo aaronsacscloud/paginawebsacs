@@ -25,8 +25,9 @@ const sim = simulado && tokenSim ? leerTokenSimulado(tokenSim) : null;
 const simRef = sim ? leerReferenciaPrueba(sim.ref) : null;
 const simPlan = simRef ? planDe(simRef.plan) : null;
 
-let vista: 'planes' | 'listo' | 'pendiente' | 'no_existe' | 'simulado' = 'planes';
-if (!cuenta.ok) vista = 'no_existe';
+let vista: 'planes' | 'listo' | 'pendiente' | 'no_existe' | 'simulado' | 'correo' = 'planes';
+// Entró a su prueba solo con el código de WhatsApp: hasta confirmar su correo no contrata (sacs5 20270501579500).
+if (!cuenta.ok) vista = cuenta.motivo === 'correo_sin_confirmar' ? 'correo' : 'no_existe';
 else if (cuenta.estado === 'convertida' || pago === 'listo') vista = 'listo';
 else if (pago === 'pendiente') vista = 'pendiente';
 else if (sim && simRef && simRef.slug === slug && simPlan) vista = 'simulado';
@@ -49,6 +50,14 @@ const sub = cuenta.estado === 'vencida'
         <h1 class="ct-title">No encontramos tu cuenta</h1>
         <p class="ct-sub">Escríbele a Fernanda y te ayuda a contratar.</p>
         <a class="ct-btn ct-btn-wa" href={wa} target="_blank" rel="noopener">Hablar con Fernanda · WhatsApp {WHATSAPP_LEGIBLE}</a>
+      </div>
+    )}
+
+    {vista === 'correo' && (
+      <div class="ct-card ct-centro" data-estado="correo">
+        <h1 class="ct-title">Confirma tu correo para contratar</h1>
+        <p class="ct-sub">Entraste a tu prueba con el código de tu WhatsApp. Para contratar, abre el correo «Confirma tu correo» que te mandamos y toca «Confirmar mi correo». Después vuelve aquí.</p>
+        <a class="ct-btn ct-btn-wa" href={wa} target="_blank" rel="noopener">¿No te llegó? Escríbele a Fernanda · WhatsApp {WHATSAPP_LEGIBLE}</a>
       </div>
     )}
 

@@ -20,6 +20,8 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
   if (!SLUG_CUENTA.test(slug) || !plan || !CICLOS.includes(ciclo)) return json({ ok: false, mensaje: 'Elige un plan.' }, 400);
 
   const cuenta = await cuentaPrueba(slug);
+  if (cuenta.motivo === 'correo_sin_confirmar')
+    return json({ ok: false, mensaje: 'Confirma tu correo con el botón que te mandamos para poder contratar.' }, 409);
   if (!cuenta.ok) return json({ ok: false, mensaje: 'No encontramos tu cuenta. Escríbenos por WhatsApp y te ayudamos.' }, 404);
   if (cuenta.estado === 'convertida') return json({ ok: false, mensaje: 'Tu cuenta ya está contratada.' }, 409);
   try {

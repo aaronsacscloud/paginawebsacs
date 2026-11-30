@@ -1,0 +1,15 @@
+---
+// /prueba-gratis/confirmar?r=<verificacion_id>&t=<token> — el botón «Confirmar mi correo» del correo que manda sacs5
+// (registro-prueba, «Entrar con el código de WhatsApp» del contrato) a quien creó su prueba solo con el código de WhatsApp.
+// Pide un toque y confirma el correo; la primera vez lleva a su cuenta. Sin el registro automático prendido, lleva a
+// /prueba-gratis.
+import RegistroPrueba from '../../components/prueba/RegistroPrueba.astro';
+import { pruebaAutoActiva } from '../../lib/prueba/registro';
+export const prerender = false;
+
+if (!pruebaAutoActiva()) return Astro.redirect('/prueba-gratis', 302);
+// El token viaja en la URL: que no lo guarde ningún caché intermedio ni salga como Referer.
+Astro.response.headers.set('Cache-Control', 'no-store');
+Astro.response.headers.set('Referrer-Policy', 'no-referrer');
+---
+<RegistroPrueba modo="confirmar" />

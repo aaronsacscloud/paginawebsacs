@@ -15,8 +15,11 @@
  *       el del CORREO lo manda sacs5 y nunca sale) | {ok:false, motivo:'datos'|'limite'|'ya_tuvo_prueba'|'revision'}
  *     Reenviar = volver a llamar 'codigo' con el mismo WhatsApp y correo (máx. 5).
  *   {accion:'crear', verificacion_id, codigo, password}
- *     → SOLO el código del correo crea: {ok:true, estado:'creada'|'creando'|'revision', tenant_slug, login_url, prueba_fin, acceso}
- *       con el de WhatsApp → {ok:false, motivo:'falta_correo'}; además codigo | vencido | ya_tiene_cuenta | datos
+ *     → {ok:true, estado:'creada'|'creando'|'revision', tenant_slug, login_url, prueba_fin, acceso, canal}; además codigo | vencido |
+ *       ya_tiene_cuenta | datos. Los DOS códigos crean la cuenta (sacs5 20270501579500, Aaron 30-nov): con el de WhatsApp
+ *       llega canal:'whatsapp' + correo_por_confirmar:true (sacs5 le manda «Confirma tu correo»; hasta confirmarlo no contrata).
+ *   {accion:'confirmar_correo', verificacion_id, token} → {ok, estado, ya_confirmado, nombre, correo, acceso}
+ *     (enlace «Confirmar mi correo»: /prueba-gratis/confirmar?r=<verificacion_id>&t=<token>)
  *   {accion:'estado', verificacion_id} → {ok, estado, pasos:{sucursal, productos, axo}}
  *   Enlace del correo (sacs5 «Enlace del correo»): /prueba-gratis/continuar?r=<verificacion_id>&c=<código del correo>.
  *     La página llama `crear` con ese par (sin ficha: el par ya prueba el correo). `crear` trae además `nombre` y `correo`.
@@ -26,7 +29,7 @@
  *
  * Interruptores (variables de entorno):
  *   PRUEBA_GRATIS_AUTO=1         → /prueba-gratis muestra el formulario (si no, sigue yendo a WhatsApp).
- *   SACS5_REGISTRO_URL=simulado  → no llama a sacs5: responde como él (correo 123456, WhatsApp 654321, crea en 3 s)
+ *   SACS5_REGISTRO_URL=simulado  → no llama a sacs5: responde como él (correo 123456, WhatsApp 654321: los dos crean en 3 s)
  *                                  y NO escribe nada en el CRM ni manda WhatsApp/correo.
  *   PRUEBA_CRM_ESCRIBIR=0        → contra sacs5 real, pero sin tocar el CRM (para ensayos).
  */
@@ -71,6 +74,7 @@ export function ipDe(request: Request, clientAddress?: string | null): string {
 // desde un solo navegador, que es el caso que se quiere cortar aquí.
 const VENTANAS: Record<string, { max: number; ms: number }> = {
   codigo: { max: 5, ms: 15 * 60_000 },
+  whatsapp: { max: 4, ms: 15 * 60_000 },   // «Mejor mándamelo por WhatsApp» (cada uno manda una plantilla real)
   crear: { max: 10, ms: 15 * 60_000 },
   estado: { max: 120, ms: 5 * 60_000 },
   pagar: { max: 10, ms: 10 * 60_000 },   // lote 3: /api/pagar/prueba (cada uno crea una preferencia real de MP)
@@ -110,7 +114,30 @@ export type Ficha = {
   c: string | null;     // contact_id del CRM
   n: string; g: string; gi: string; t: string; e: string;  // nombre, negocio, giro, whatsapp, correo
   x: number;            // vence (ms)
+  w?: string;           // código de WhatsApp CIFRADO (cifrarCodigo): el navegador lo guarda pero no lo puede leer
 };
+
+// ── Código de WhatsApp guardado en la ficha, cifrado ──────────────────────
+// La ficha la guarda el navegador y solo va FIRMADA: si el código de WhatsApp viajara en claro, cualquiera lo leería sin
+// tener el WhatsApp. Se cifra (AES-256-GCM, llave derivada del secreto del registro) para que «Mejor mándamelo por WhatsApp»
+// lo mande cuando la persona lo pida, sin volver a pedirle otro código a sacs5 (eso invalidaría el del correo).
+const llaveCodigo = () => crypto.createHash('sha256').update('codigo-wa:' + secretoFicha()).digest();
+export function cifrarCodigo(codigo: string): string {
+  const iv = crypto.randomBytes(12);
+  const c = crypto.createCipheriv('aes-256-gcm', llaveCodigo(), iv);
+  const cuerpo = Buffer.concat([c.update(codigo, 'utf8'), c.final()]);
+  return b64(Buffer.concat([iv, c.getAuthTag(), cuerpo]));
+}
+export function descifrarCodigo(tok: unknown): string | null {
+  if (typeof tok !== 'string' || tok.length > 200) return null;
+  try {
+    const b = Buffer.from(tok, 'base64url');
+    const d = crypto.createDecipheriv('aes-256-gcm', llaveCodigo(), b.subarray(0, 12));
+    d.setAuthTag(b.subarray(12, 28));
+    const s = Buffer.concat([d.update(b.subarray(28)), d.final()]).toString('utf8');
+    return /^[0-9]{6}$/.test(s) ? s : null;
+  } catch { return null; }
+}
 
 export function firmarFicha(f: Ficha): string {
   const cuerpo = b64(Buffer.from(JSON.stringify(f)));
@@ -195,8 +222,9 @@ export async function llamarSacs5(body: Record<string, any>, ctx: Ctx, timeoutMs
 // ── Simulador (SACS5_REGISTRO_URL=simulado) ───────────────────────────────
 // Responde con la forma del contrato de sacs5 (docs/prueba-gratis/contrato-registro.md,
 // rama nube/prueba-gratis-lote1) para probar la página en local sin sacs5.
-//   · Dos códigos: el del CORREO (123456, lo «manda» sacs5) es el único que crea la
-//     cuenta; el de WhatsApp (654321, vuelve en `codigo`) responde `falta_correo`.
+//   · Dos códigos: el del CORREO (123456, lo «manda» sacs5) y el de WhatsApp (654321, vuelve en
+//     `codigo`). Los dos crean la cuenta; con el de WhatsApp el correo queda por confirmar
+//     (canal 'whatsapp', correo_por_confirmar) y `confirmar_correo` con el token 'ab'×32 lo confirma.
 //   · Reenvío: mismo WhatsApp y correo → misma verificacion_id, códigos nuevos
 //     (en el simulador siguen siendo los mismos), máx. 5 reenvíos (el 6.º → limite).
 //   · 5 intentos por código: los equivocados descuentan; al agotarse → vencido.
@@ -206,9 +234,11 @@ export async function llamarSacs5(body: Record<string, any>, ctx: Ctx, timeoutMs
 //   «revision» → `crear` responde estado 'revision' · «cuenta» → `crear` responde ya_tiene_cuenta
 //   «lento» → `crear` responde estado 'creando' y `estado` termina a los 3 s
 //   «vencido» → `crear` responde vencido (para probar el enlace del correo vencido)
+// Por el SLUG en `cuenta`: «porconfirmar…» → correo_sin_confirmar (entró solo con WhatsApp).
 const SIM_CORREO = '123456';
 const SIM_WHATSAPP = '654321';
-type SimVer = { correo: string; whatsapp: string; negocio: string; nombre?: string; giro?: string; reenvios: number; intentos: number; creada?: number; inicio?: number; whatsappOk?: boolean };
+type SimVer = { correo: string; whatsapp: string; negocio: string; nombre?: string; giro?: string; reenvios: number; intentos: number; creada?: number; inicio?: number; canal?: 'correo' | 'whatsapp'; confirmado?: boolean };
+export const SIM_TOKEN_CONFIRMAR = 'ab'.repeat(32);
 const simVerificaciones = new Map<string, SimVer>();
 
 function slugDe(s: string) {
@@ -245,8 +275,7 @@ async function simular(b: Record<string, any>, ctx: Ctx): Promise<any> {
     if (v.intentos <= 0) return { ok: false, motivo: 'vencido', intentos_agotados: true, mensaje: 'Se acabaron los intentos. Pide un código nuevo.' };
     const cod = String(b.codigo || '');
     if (v.correo.includes('vencido') && !v.creada) return { ok: false, motivo: 'vencido', mensaje: 'El código ya venció. Pide uno nuevo.' };
-    if (cod === SIM_WHATSAPP && !v.creada) { v.whatsappOk = true; return { ok: false, motivo: 'falta_correo', mensaje: 'Ese es el código de WhatsApp. Escribe el que te llegó a tu correo.' }; }
-    if (cod !== SIM_CORREO) {
+    if (cod !== SIM_CORREO && cod !== SIM_WHATSAPP) {
       v.intentos -= 1;
       if (v.intentos <= 0) return { ok: false, motivo: 'vencido', intentos_agotados: true, mensaje: 'Se acabaron los intentos. Pide un código nuevo.' };
       return { ok: false, motivo: 'codigo', intentos_restantes: v.intentos, mensaje: 'El código no es correcto.' };
@@ -257,18 +286,37 @@ async function simular(b: Record<string, any>, ctx: Ctx): Promise<any> {
     const quien = { nombre: v.nombre || null, correo: v.correo };
     if (v.creada) {
       if (Date.now() - v.creada > 15 * 60_000) return { ok: false, motivo: 'vencido', mensaje: 'Tu cuenta ya está creada. Entra con tu correo.' };
-      return { ok: true, estado: 'creada', tenant_slug: slug, login_url: 'https://sacs5.sacscloud.com', prueba_fin: fin, productos_demo: 12, acceso, ...quien };
+      if (cod === SIM_CORREO) v.confirmado = true;   // el código del correo confirma el correo
+      const porConfirmar = v.canal === 'whatsapp' && !v.confirmado;
+      return { ok: true, estado: 'creada', canal: v.canal, correo_por_confirmar: porConfirmar, tenant_slug: slug, login_url: 'https://sacs5.sacscloud.com', prueba_fin: fin, productos_demo: 12, acceso, ...quien };
     }
-    if (v.correo.includes('cuenta')) return { ok: false, motivo: 'ya_tiene_cuenta', mensaje: 'Ese correo ya tiene una cuenta de Sacs.' };
-    if (v.correo.includes('revision')) return { ok: true, estado: 'revision', mensaje: 'Revisamos tu registro y te escribimos pronto.', ...quien };
+    v.canal = cod === SIM_WHATSAPP ? 'whatsapp' : 'correo';
+    const wa = v.canal === 'whatsapp' ? { canal: 'whatsapp', correo_por_confirmar: true, correo_confirmacion_enviado: true } : { canal: 'correo' };
+    // por WhatsApp nunca se dice «ya tiene cuenta»: va a revisión como cualquier otra
+    if (v.correo.includes('cuenta')) return v.canal === 'whatsapp'
+      ? { ok: true, estado: 'revision', mensaje: 'Recibimos tu solicitud.', ...quien }
+      : { ok: false, motivo: 'ya_tiene_cuenta', mensaje: 'Ese correo ya tiene una cuenta de Sacs.' };
+    if (v.correo.includes('revision')) return { ok: true, estado: 'revision', mensaje: 'Revisamos tu registro y te escribimos pronto.', ...quien, ...wa };
     v.inicio = Date.now();
     if (v.correo.includes('lento')) {
       v.creada = Date.now();
-      return { ok: true, estado: 'creando', tenant_slug: slug, login_url: 'https://sacs5.sacscloud.com', prueba_fin: fin, acceso, ...quien };
+      return { ok: true, estado: 'creando', tenant_slug: slug, login_url: 'https://sacs5.sacscloud.com', prueba_fin: fin, acceso, ...quien, ...wa };
     }
     await espera(3000);
     v.creada = Date.now();
-    return { ok: true, estado: 'creada', tenant_slug: slug, login_url: 'https://sacs5.sacscloud.com', prueba_fin: fin, productos_demo: 12, acceso, ...quien };
+    return { ok: true, estado: 'creada', tenant_slug: slug, login_url: 'https://sacs5.sacscloud.com', prueba_fin: fin, productos_demo: 12, acceso, ...quien, ...wa };
+  }
+  if (b.accion === 'confirmar_correo') {
+    const id = String(b.verificacion_id || '');
+    const v = simVerificaciones.get(id);
+    // Sin la solicitud en memoria (p. ej. el enlace se abre directo para probar la página): con el token de prueba confirma.
+    if (String(b.token || '') !== SIM_TOKEN_CONFIRMAR) return { ok: false, motivo: 'enlace_invalido', mensaje: 'Este enlace no es válido.' };
+    if (v?.correo.includes('liberado')) return { ok: false, motivo: 'liberado', mensaje: 'Este correo ya se usó para otra cuenta.' };
+    const ya = !!v?.confirmado;
+    if (v) v.confirmado = true;
+    return { ok: true, estado: 'creada', ya_confirmado: ya, nombre: v?.nombre || 'Lucía Ramos', correo: v?.correo || 'lucia@ejemplo.mx',
+      tenant_slug: slugDe(v?.negocio || 'Zapatería Paso Firme'), login_url: 'https://sacs5.sacscloud.com',
+      acceso: ya ? {} : { magic_link: 'https://sacs5.sacscloud.com/#simulado=confirmado' } };
   }
   if (b.accion === 'estado') {
     const v = simVerificaciones.get(String(b.verificacion_id));
@@ -288,6 +336,7 @@ async function simular(b: Record<string, any>, ctx: Ctx): Promise<any> {
     const slug = String(b.tenant_slug || '').toLowerCase();
     if (!/^[a-z0-9][a-z0-9-]{1,62}$/.test(slug) || slug.startsWith('noexiste')) return { ok: false, motivo: 'no_existe' };
     if (slug.startsWith('normal')) return { ok: false, motivo: 'sin_prueba' };
+    if (slug.startsWith('porconfirmar')) return { ok: false, motivo: 'correo_sin_confirmar', mensaje: 'Confirma tu correo con el botón que te mandamos para poder contratar.' };
     const negocio = slug.charAt(0).toUpperCase() + slug.slice(1);
     return { ok: true, tenant_slug: slug, negocio, estado: simConvertidas.has(slug) ? 'convertida' : 'vencida',
       fin: new Date(Date.now() - 3_600_000).toISOString(), nombre: 'Cliente', correo: `du•••@${slug}.mx` };

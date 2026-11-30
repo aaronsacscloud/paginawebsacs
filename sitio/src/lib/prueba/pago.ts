@@ -386,7 +386,9 @@ export async function procesarPagoPrueba(r: { slug: string; plan: string; ciclo:
   if (!s5?.ok) {
     const error = String(s5?.mensaje || s5?.motivo || 'sin respuesta');
     // Respuestas de negocio (no se arreglan reintentando): la referencia es de otra cuenta, o la cuenta no existe.
-    const definitivo = s5?.motivo === 'referencia_de_otra_cuenta' || s5?.motivo === 'no_existe' || s5?.motivo === 'datos';
+    // correo_sin_confirmar: entró solo con WhatsApp y no confirmó su correo (sacs5 no convierte; el equipo lo revisa).
+    const definitivo = s5?.motivo === 'referencia_de_otra_cuenta' || s5?.motivo === 'no_existe' || s5?.motivo === 'datos'
+      || s5?.motivo === 'correo_sin_confirmar';
     if (escribir) {
       await notificar({
         clave: `prueba_pago_sin_reactivar:${pago.id}`, tipo: 'prueba_pago_sin_reactivar', nivel: 'urgente',
