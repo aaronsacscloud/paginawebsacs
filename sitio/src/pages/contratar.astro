@@ -1,0 +1,206 @@
+---
+// /contratar?prueba=<slug> — contratar y pagar EN LÍNEA una cuenta en prueba gratis de sacs5 (SOP-158532 lote 3).
+// A esta página llevan «Contratar» (barra de la prueba) y «Contratar y pagar ahora» (pantalla del día 7) de sacs5.
+// Muestra los planes; al elegir uno, /api/pagar/prueba arma el cobro de Mercado Pago ligado a la cuenta y, cuando el
+// pago se confirma, el webhook reactiva la cuenta sola (lib/prueba/pago.ts).
+//   ?pago=listo|pendiente|fallo   regreso de Mercado Pago
+//   ?simulado=<token>             pago de mentira (modo simulado: nunca cobra)
+// Sin ?prueba= lleva a /planes.
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { planesPublicos } from '../data/plans';
+import { cuentaPrueba, leerReferenciaPrueba, leerTokenSimulado, pagoSimulado, planDe, SLUG_CUENTA } from '../lib/prueba/pago';
+import { waLink, WHATSAPP_LEGIBLE } from '../lib/whatsapp';
+import { FIRMA_VENTAS } from '../lib/prueba/registro';
+export const prerender = false;
+
+const slug = (Astro.url.searchParams.get('prueba') || '').trim().toLowerCase();
+if (!SLUG_CUENTA.test(slug)) return Astro.redirect('/planes');
+const pago = Astro.url.searchParams.get('pago') || '';
+const tokenSim = Astro.url.searchParams.get('simulado') || '';
+const simulado = pagoSimulado();
+
+const cuenta = await cuentaPrueba(slug);
+const negocio = cuenta.ok ? (cuenta.negocio || slug) : null;
+const sim = simulado && tokenSim ? leerTokenSimulado(tokenSim) : null;
+const simRef = sim ? leerReferenciaPrueba(sim.ref) : null;
+const simPlan = simRef ? planDe(simRef.plan) : null;
+
+let vista: 'planes' | 'listo' | 'pendiente' | 'no_existe' | 'simulado' = 'planes';
+if (!cuenta.ok) vista = 'no_existe';
+else if (cuenta.estado === 'convertida' || pago === 'listo') vista = 'listo';
+else if (pago === 'pendiente') vista = 'pendiente';
+else if (sim && simRef && simRef.slug === slug && simPlan) vista = 'simulado';
+
+const wa = waLink(`Hola Fernanda, quiero contratar Sacs para mi cuenta ${slug}.`);
+const pesos = (n: number) => '$' + n.toLocaleString('es-MX');
+const sub = cuenta.estado === 'vencida'
+  ? 'Tu prueba terminó. Al pagar, tu cuenta se abre sola con todo lo que ya hiciste.'
+  : 'Al pagar, sigues sin interrupción y con todo lo que ya hiciste.';
+---
+
+<BaseLayout title="Contratar Sacs" description="Contrata tu plan de Sacs y paga en línea." noindex={true}>
+<section class="ct-page">
+  <div class="ct-in">
+    <a href="/" class="ct-logo" aria-label="Sacs — Inicio">Sacs</a>
+    {simulado && <p class="ct-sim">Modo simulado: no se cobra nada.</p>}
+
+    {vista === 'no_existe' && (
+      <div class="ct-card ct-centro">
+        <h1 class="ct-title">No encontramos tu cuenta</h1>
+        <p class="ct-sub">Escríbele a Fernanda y te ayuda a contratar.</p>
+        <a class="ct-btn ct-btn-wa" href={wa} target="_blank" rel="noopener">Hablar con Fernanda · WhatsApp {WHATSAPP_LEGIBLE}</a>
+      </div>
+    )}
+
+    {vista === 'listo' && (
+      <div class="ct-card ct-centro" data-estado="listo">
+        <div class="ct-ok" aria-hidden="true">✓</div>
+        <h1 class="ct-title">¡Listo! {negocio} ya está activa</h1>
+        <p class="ct-sub">Recibimos tu pago. Tu cuenta se abrió con todo lo que ya tenías. Te mandamos el comprobante a tu correo.</p>
+        <a class="ct-btn" href="https://sacs5.sacscloud.com">Entrar a mi cuenta</a>
+      </div>
+    )}
+
+    {vista === 'pendiente' && (
+      <div class="ct-card ct-centro">
+        <h1 class="ct-title">Tu pago está en proceso</h1>
+        <p class="ct-sub">En cuanto Mercado Pago lo confirme, tu cuenta se abre sola. Si pagaste en efectivo, puede tardar unas horas.</p>
+        <a class="ct-btn ct-btn-wa" href={wa} target="_blank" rel="noopener">Hablar con Fernanda · WhatsApp {WHATSAPP_LEGIBLE}</a>
+      </div>
+    )}
+
+    {vista === 'simulado' && simPlan && simRef && (
+      <div class="ct-card ct-centro" id="ct-simulado" data-token={tokenSim}>
+        <h1 class="ct-title">Pago simulado</h1>
+        <p class="ct-sub">Plan {simPlan.name} · {simRef.ciclo} · <b>{pesos(sim!.monto)}</b> MXN para {negocio}.</p>
+        <button type="button" class="ct-btn" id="ct-confirmar">Confirmar pago simulado</button>
+        <p class="ct-error" id="ct-sim-error" hidden></p>
+      </div>
+    )}
+
+    {vista === 'planes' && (
+      <>
+        <h1 class="ct-title">Contrata Sacs para {negocio}</h1>
+        <p class="ct-sub">{sub}</p>
+        {pago === 'fallo' && <p class="ct-error">El pago no se completó. Puedes intentarlo otra vez.</p>}
+
+        <div class="ct-ciclo" role="radiogroup" aria-label="Forma de pago">
+          <button type="button" role="radio" aria-checked="true" data-ciclo="mensual" class="activo">Mensual</button>
+          <button type="button" role="radio" aria-checked="false" data-ciclo="anual">Anual <span>ahorra 35%</span></button>
+        </div>
+
+        <div class="ct-planes">
+          {planesPublicos.map((p) => (
+            <article class={`ct-plan${p.highlighted ? ' destacado' : ''}`} data-plan={p.id}>
+              {p.badge && <span class="ct-badge">{p.badge}</span>}
+              <h2>{p.name}</h2>
+              <p class="ct-desc">{p.description}</p>
+              <p class="ct-precio">
+                <b data-mensual={pesos(p.monthly.mxn)} data-anual={pesos(p.annualTotal.mxn)}>{pesos(p.monthly.mxn)}</b>
+                <span data-mensual="MXN al mes" data-anual="MXN al año">MXN al mes</span>
+              </p>
+              <button type="button" class="ct-btn ct-pagar" data-plan={p.id}>Pagar {p.name}</button>
+            </article>
+          ))}
+        </div>
+        <p class="ct-error" id="ct-error" hidden></p>
+        <p class="ct-nota">Pagas con tarjeta, transferencia o efectivo con Mercado Pago. Al confirmarse el pago, tu cuenta se abre sola.</p>
+      </>
+    )}
+
+    <p class="ct-fernanda">¿Dudas? <a href={wa} target="_blank" rel="noopener">Escríbele a Fernanda por WhatsApp ({WHATSAPP_LEGIBLE})</a>.<br><span>{FIRMA_VENTAS}</span></p>
+  </div>
+</section>
+</BaseLayout>
+
+<script>
+  const slug = new URLSearchParams(location.search).get('prueba') || '';
+  let ciclo: 'mensual' | 'anual' = 'mensual';
+  const err = document.getElementById('ct-error') as HTMLElement | null;
+
+  document.querySelectorAll<HTMLButtonElement>('.ct-ciclo button').forEach((b) => {
+    b.addEventListener('click', () => {
+      ciclo = b.dataset.ciclo as 'mensual' | 'anual';
+      document.querySelectorAll<HTMLButtonElement>('.ct-ciclo button').forEach((x) => {
+        const on = x === b;
+        x.classList.toggle('activo', on);
+        x.setAttribute('aria-checked', String(on));
+      });
+      document.querySelectorAll<HTMLElement>('[data-mensual]').forEach((el) => {
+        el.textContent = (ciclo === 'anual' ? el.dataset.anual : el.dataset.mensual) || '';
+      });
+    });
+  });
+
+  document.querySelectorAll<HTMLButtonElement>('.ct-pagar').forEach((b) => {
+    b.addEventListener('click', async () => {
+      const texto = b.textContent;
+      b.disabled = true; b.textContent = 'Abriendo el pago…';
+      if (err) err.hidden = true;
+      try {
+        const r = await fetch('/api/pagar/prueba', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ prueba: slug, plan: b.dataset.plan, ciclo }),
+        });
+        const j = await r.json().catch(() => null);
+        if (j?.ok && j.link) { location.href = j.link; return; }
+        throw new Error(j?.mensaje || 'No pudimos abrir el pago.');
+      } catch (e: any) {
+        if (err) { err.textContent = e?.message || 'No pudimos abrir el pago.'; err.hidden = false; }
+        b.disabled = false; b.textContent = texto;
+      }
+    });
+  });
+
+  const sim = document.getElementById('ct-simulado');
+  const conf = document.getElementById('ct-confirmar') as HTMLButtonElement | null;
+  conf?.addEventListener('click', async () => {
+    conf.disabled = true; conf.textContent = 'Confirmando…';
+    const e2 = document.getElementById('ct-sim-error') as HTMLElement;
+    const r = await fetch('/api/pagar/prueba-simulada', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: sim?.dataset.token }),
+    }).then((x) => x.json()).catch(() => null);
+    if (r?.ok) { location.href = `/contratar?prueba=${encodeURIComponent(slug)}&pago=listo`; return; }
+    e2.textContent = r?.mensaje || r?.error || 'No se pudo confirmar.'; e2.hidden = false;
+    conf.disabled = false; conf.textContent = 'Confirmar pago simulado';
+  });
+</script>
+
+<style>
+:global(nav), :global(.nav), :global(header), :global(footer), :global(.final-cta), :global(.whatsapp-float), :global(.wa-bar) { display: none !important; }
+.ct-page { min-height: 100vh; background: #fff; text-align: left; padding: 32px 16px 56px; }
+.ct-in { max-width: 1040px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+.ct-logo { font-family: var(--font-logo); font-size: 1.75rem; font-weight: 700; color: var(--color-text-primary); text-decoration: none; }
+.ct-sim { align-self: flex-start; font-size: 0.75rem; font-weight: 600; color: #92400e; background: #fef3c7; border-radius: 8px; padding: 6px 10px; margin: 0; }
+.ct-title { font-family: var(--font-display); font-size: clamp(1.5rem, 2.6vw, 2rem); font-weight: 800; letter-spacing: -0.03em; line-height: 1.2; color: var(--color-text-primary); margin: 0; }
+.ct-sub { font-size: 1rem; color: var(--color-text-secondary); margin: 0; line-height: 1.5; }
+.ct-ciclo { display: inline-flex; align-self: flex-start; background: #f1f2f4; border-radius: 999px; padding: 4px; gap: 4px; margin-top: 8px; }
+.ct-ciclo button { border: 0; background: transparent; border-radius: 999px; padding: 8px 16px; font-weight: 700; font-size: 0.9rem; color: var(--color-text-secondary); cursor: pointer; }
+.ct-ciclo button span { font-weight: 600; font-size: 0.75rem; color: #0B7A43; margin-left: 4px; }
+.ct-ciclo button.activo { background: #fff; color: var(--color-text-primary); box-shadow: 0 1px 3px rgba(0,0,0,0.12); }
+.ct-planes { display: grid; grid-template-columns: 1fr; gap: 16px; }
+@media (min-width: 860px) { .ct-planes { grid-template-columns: repeat(3, 1fr); } }
+.ct-plan { position: relative; display: flex; flex-direction: column; gap: 10px; border: 1.5px solid var(--color-border); border-radius: 16px; padding: 22px; }
+.ct-plan.destacado { border-color: var(--color-primary); box-shadow: 0 8px 24px rgba(75,123,229,0.12); }
+.ct-badge { position: absolute; top: -11px; left: 20px; background: var(--color-primary); color: #fff; font-size: 0.72rem; font-weight: 700; border-radius: 999px; padding: 3px 10px; }
+.ct-plan h2 { font-family: var(--font-display); font-size: 1.25rem; font-weight: 800; margin: 0; color: var(--color-text-primary); }
+.ct-desc { font-size: 0.9rem; color: var(--color-text-secondary); margin: 0; line-height: 1.45; flex: 1; }
+.ct-precio { margin: 4px 0; display: flex; align-items: baseline; gap: 6px; }
+.ct-precio b { font-family: var(--font-display); font-size: 1.9rem; font-weight: 800; color: var(--color-text-primary); }
+.ct-precio span { font-size: 0.85rem; color: var(--color-text-tertiary); }
+.ct-btn { display: inline-flex; justify-content: center; align-items: center; font-size: 1rem; font-weight: 700; padding: 14px 18px; border: none; border-radius: 999px; background: var(--color-text-primary); color: #fff; cursor: pointer; text-decoration: none; text-align: center; }
+.ct-btn:hover:not(:disabled) { background: #333; }
+.ct-btn:disabled { opacity: 0.6; cursor: progress; }
+.ct-plan.destacado .ct-btn { background: var(--color-primary-btn); }
+.ct-btn-wa { background: #0B7A43; }
+.ct-btn-wa:hover { background: #096437 !important; }
+.ct-card { border: 1.5px solid var(--color-border); border-radius: 16px; padding: 28px; display: flex; flex-direction: column; gap: 14px; max-width: 520px; }
+.ct-centro { align-self: center; text-align: center; margin-top: 24px; }
+.ct-ok { width: 52px; height: 52px; border-radius: 50%; background: #e8f7ef; color: #0B7A43; font-size: 1.6rem; font-weight: 800; display: flex; align-items: center; justify-content: center; align-self: center; }
+.ct-error { font-size: 0.9rem; color: #991b1b; background: #fef2f2; border: 1px solid #fecaca; border-radius: 10px; padding: 10px 12px; margin: 0; }
+.ct-error[hidden] { display: none; }
+.ct-nota { font-size: 0.85rem; color: var(--color-text-tertiary); margin: 0; }
+.ct-fernanda { font-size: 0.9rem; color: var(--color-text-secondary); margin-top: 12px; line-height: 1.6; }
+.ct-fernanda a { color: var(--color-primary-texto); font-weight: 600; }
+.ct-fernanda span { font-size: 0.8rem; color: var(--color-text-tertiary); }
+</style>

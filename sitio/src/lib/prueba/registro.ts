@@ -18,6 +18,9 @@
  *     → SOLO el código del correo crea: {ok:true, estado:'creada'|'creando'|'revision', tenant_slug, login_url, prueba_fin, acceso}
  *       con el de WhatsApp → {ok:false, motivo:'falta_correo'}; además codigo | vencido | ya_tiene_cuenta | datos
  *   {accion:'estado', verificacion_id} → {ok, estado, pasos:{sucursal, productos, axo}}
+ *   {accion:'cuenta', tenant_slug} → {ok, negocio, estado:'activa'|'vencida'|'convertida', fin, nombre, correo}   (lote 3)
+ *   {accion:'convertir', tenant_slug, referencia, plan, ciclo, monto, moneda, pasarela}
+ *     → {ok, resultado:'convertida'|'ya_convertida'|'sin_prueba', desbloqueada, axo_plan, repetida?}  (lote 3, ver lib/prueba/pago.ts)
  *
  * Interruptores (variables de entorno):
  *   PRUEBA_GRATIS_AUTO=1         → /prueba-gratis muestra el formulario (si no, sigue yendo a WhatsApp).
@@ -68,6 +71,7 @@ const VENTANAS: Record<string, { max: number; ms: number }> = {
   codigo: { max: 5, ms: 15 * 60_000 },
   crear: { max: 10, ms: 15 * 60_000 },
   estado: { max: 120, ms: 5 * 60_000 },
+  pagar: { max: 10, ms: 10 * 60_000 },   // lote 3: /api/pagar/prueba (cada uno crea una preferencia real de MP)
 };
 const golpes = new Map<string, number[]>();
 
@@ -261,8 +265,32 @@ async function simular(b: Record<string, any>, ctx: Ctx): Promise<any> {
       tenant_slug: slugDe(v.negocio),
     };
   }
+  // Lote 3 (pagar): `cuenta` y `convertir`. Cualquier slug existe y está vencida, salvo «noexiste…» (no_existe)
+  // y «normal…» (sin_prueba). `convertir` es idempotente por referencia, como sacs5.
+  if (b.accion === 'cuenta') {
+    const slug = String(b.tenant_slug || '').toLowerCase();
+    if (!/^[a-z0-9][a-z0-9-]{1,62}$/.test(slug) || slug.startsWith('noexiste')) return { ok: false, motivo: 'no_existe' };
+    if (slug.startsWith('normal')) return { ok: false, motivo: 'sin_prueba' };
+    const negocio = slug.charAt(0).toUpperCase() + slug.slice(1);
+    return { ok: true, tenant_slug: slug, negocio, estado: simConvertidas.has(slug) ? 'convertida' : 'vencida',
+      fin: new Date(Date.now() - 3_600_000).toISOString(), nombre: 'Cliente de prueba', correo: `dueno@${slug}.mx` };
+  }
+  if (b.accion === 'convertir') {
+    const slug = String(b.tenant_slug || '').toLowerCase();
+    const ref = String(b.referencia || '');
+    if (!slug || ref.length < 3) return { ok: false, motivo: 'datos', mensaje: 'Faltan la cuenta o la referencia del pago.' };
+    const previa = simPagos.get(ref);
+    if (previa) return { ...previa, repetida: true };
+    const resultado = simConvertidas.has(slug) ? 'ya_convertida' : 'convertida';
+    if (resultado === 'convertida') simConvertidas.set(slug, new Date().toISOString());
+    const r = { ok: true, resultado, tenant_slug: slug, convertida_en: simConvertidas.get(slug), desbloqueada: resultado === 'convertida', axo_plan: 'gratis' };
+    simPagos.set(ref, r);
+    return r;
+  }
   return { ok: false, motivo: 'datos', mensaje: 'Acción desconocida.' };
 }
+const simConvertidas = new Map<string, string>();
+const simPagos = new Map<string, any>();
 
 /** El avance de `estado`, en una forma que la página entiende venga como venga. */
 export function normalizarEstado(j: any) {

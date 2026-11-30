@@ -45,6 +45,7 @@ import { POST as registrarPago } from '../crm/arr/register-payment';
 import { anotarCobro, avisarCobroFallido, identidadDePago } from '../../../lib/pagos/cobros-mp';
 import { registrarOportunidad } from '../../../lib/crm/oportunidades';
 import { notificar } from '../../../lib/crm/notificaciones';
+import { leerReferenciaPrueba, procesarPagoPrueba } from '../../../lib/prueba/pago';
 
 export const prerender = false;
 // A MP siempre se le contesta 200 salvo que la firma falle: un 500 lo hace
@@ -358,6 +359,26 @@ export const POST: APIRoute = async ({ request, url }) => {
     // campaña in-app): external_reference outbound:<company>:<campana>. No es
     // una suscripción existente — se registra el cobro y se avisa al equipo
     // para materializar la venta (patrón de la bandeja de MP).
+    // Pago de una cuenta en PRUEBA GRATIS de sacs5 (/contratar, SOP-158532 lote 3):
+    // external_reference prueba:<slug>:<plan>:<ciclo>. Se anota el cobro, sacs5 convierte la
+    // prueba (la cuenta se abre sola) y el contacto pasa a cliente. Si sacs5 no la pudo
+    // convertir, se BORRA la marca del evento y se contesta 500: así Mercado Pago reintenta
+    // (todo el camino es idempotente: cobro por mp_payment_id, sacs5 por la referencia).
+    const pr = !m && !subPorPreapproval ? leerReferenciaPrueba(ref) : null;
+    if (pr) {
+      const res = await procesarPagoPrueba(pr, {
+        id: String(pago.id), monto: Number(pago?.transaction_amount || 0), moneda: pago?.currency_id || 'MXN',
+        metodo: pago?.payment_method_id || null, fecha: pago?.date_approved || pago?.date_created || null,
+        email: pago?.payer?.email || null,
+      });
+      if (!res.ok) {
+        await supabase.from('crm_webhook_eventos').delete().eq('pasarela', 'mercadopago').eq('evento_id', eventoId);
+        return new Response(JSON.stringify({ error: 'la cuenta no se pudo reactivar; reintentar' }), { status: 500, headers: { 'Content-Type': 'application/json' } });
+      }
+      await cerrar('ok', `pago de prueba gratis → cuenta ${pr.slug} ${res.resultado}${res.repetida ? ' (repetido)' : ''}`);
+      return ok({ registrado: true, prueba: pr.slug, resultado: res.resultado });
+    }
+
     const mo = ref.match(/^outbound:([0-9a-f-]{36}):([0-9a-f-]{36})$/i);
     if (!m && !subPorPreapproval && mo) {
       await anotarCobro({
