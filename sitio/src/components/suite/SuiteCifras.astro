@@ -11,8 +11,11 @@
  * efecto.
  */
 interface Dato {
-  /** Valor final; se cuenta desde cero hasta aqui. */
-  n: number;
+  /** Valor final; se cuenta desde cero hasta aqui. Se omite con `estrellas`. */
+  n?: number;
+  /** En lugar de cifra, las cinco estrellas de Google (la carta de
+   *  presentación desde el 30-nov-2026; la cifra de negocios se quitó). */
+  estrellas?: boolean;
   /** Texto antes del numero, p. ej. "+" o "$". */
   pre?: string;
   /** Texto despues del numero, p. ej. " SKU". */
@@ -38,7 +41,9 @@ const { foto, alt, frase, datos, encuadre = 'center 45%' } = Astro.props;
     <div class="cif-grid">
       {datos.map((d) => (
         <div>
-          <b data-hasta={d.n} data-pre={d.pre || ''} data-pos={d.pos || ''}>{`${d.pre || ''}${d.n.toLocaleString('es-MX')}${d.pos || ''}`}</b>
+          {d.estrellas
+            ? <b class="cif-estrellas" aria-label="5 estrellas"><em>★★★★★</em></b>
+            : <b data-hasta={d.n} data-pre={d.pre || ''} data-pos={d.pos || ''}>{`${d.pre || ''}${(d.n ?? 0).toLocaleString('es-MX')}${d.pos || ''}`}</b>}
           <span>{d.rotulo}</span>
         </div>
       ))}
@@ -72,6 +77,8 @@ const { foto, alt, frase, datos, encuadre = 'center 45%' } = Astro.props;
     letter-spacing: -2px; color: #fff; line-height: 1; font-variant-numeric: tabular-nums;
     margin-bottom: 8px;
   }
+  /* Mismo alto de renglón que las cifras, para que los rótulos queden parejos. */
+  .cif-grid .cif-estrellas em { font-style: normal; font-size: .62em; letter-spacing: 2px; color: #E8A838; vertical-align: middle; }
   .cif-grid span { font-size: 12.5px; color: #A1A1AA; font-weight: 600; letter-spacing: .04em; }
 
   @media (max-width: 760px) {

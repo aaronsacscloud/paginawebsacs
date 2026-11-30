@@ -2801,9 +2801,9 @@ function QuotePreviewLive({ form, ivaMode }: { form: any; ivaMode: 'sin' | 'suma
         {(form.mostrar_porque_sacs !== false) && (
           <div style={{ ...sectionPad, textAlign: 'center' }}>
             <div style={{ fontSize: 11, fontWeight: 800, color: '#1a1a1a', marginBottom: 6 }}>¿Por qué Sacs?</div>
-            <div style={{ fontSize: 13, fontWeight: 700, color: '#1a1a1a', marginBottom: 4 }}>Más de 3,000 marcas en México y Latinoamérica ya operan con Sacs</div>
+            <div style={{ fontSize: 13, fontWeight: 700, color: '#1a1a1a', marginBottom: 4 }}>Las marcas con mayor crecimiento del país confían en Sacs</div>
             <div style={{ display: 'flex', justifyContent: 'center', gap: 22, marginTop: 10 }}>
-              {[['3,000+', 'Marcas operando'], ['42M+', 'Transacciones procesadas'], ['8', 'Países en LATAM']].map(([num, lbl]) => (
+              {[['★★★★★', '4.8 de 5 en Google'], ['42M+', 'Transacciones procesadas'], ['8', 'Países en LATAM']].map(([num, lbl]) => (
                 <div key={lbl} style={{ textAlign: 'center' }}>
                   <div style={{ fontSize: 16, fontWeight: 800, color: C.brand }}>{num}</div>
                   <div style={{ fontSize: 8, color: '#aaa', textTransform: 'uppercase', letterSpacing: '0.06em' }}>{lbl}</div>

@@ -18,7 +18,7 @@ const TIPOS: Array<{ id: string; label: string; base: any }> = [
   { id: 'boton', label: 'Botón', base: { texto: 'Ver más', href: 'https://www.sacscloud.com', align: 'left', sub: '' } },
   { id: 'imagen', label: 'Imagen', base: { src: '', alt: '', pie: '' } },
   { id: 'aviso', label: 'Aviso destacado', base: { texto: 'El dato que no se puede perder.' } },
-  { id: 'metricas', label: 'Sellos de confianza', base: { items: [{ cifra: '+14 años', texto: 'acompañando al retail' }, { cifra: '★ 4.8/5', texto: 'en Google Reviews' }, { cifra: '3,000+ marcas', texto: 'han operado con nosotros' }] } },
+  { id: 'metricas', label: 'Sellos de confianza', base: { items: [{ cifra: '+14 años', texto: 'acompañando al retail' }, { cifra: '★★★★★ 4.8', texto: 'en Google Reviews' }, { cifra: 'Confían en Sacs', texto: 'las marcas con mayor crecimiento del país' }] } },
   { id: 'cita', label: 'Cita', base: { texto: 'Lo que dijo un cliente.', autor: 'Nombre' } },
   { id: 'dos_columnas', label: 'Dos columnas', base: { izquierda: { titulo: '', texto: '' }, derecha: { titulo: '', texto: '' } } },
   { id: 'planes', label: 'Planes', base: { planes: [{ nombre: 'Plan', precio: '$0', detalle: '' }] } },

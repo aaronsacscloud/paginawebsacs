@@ -579,19 +579,18 @@ const incluyeTodos = [
           <path d="M10 1l2.39 4.84L18 6.71l-4 3.9.94 5.5L10 13.48l-4.94 2.63.94-5.5-4-3.9 5.61-.87L10 1z" fill="#E8A838"/>
         </svg>
         <div>
-          <span class="trust-badge-value">4.8/5</span>
+          <span class="trust-badge-value">4.8/5 <span class="trust-badge-estrellas" aria-label="5 estrellas">★★★★★</span></span>
           <span class="trust-badge-label">Google Reviews</span>
         </div>
       </div>
       <div class="trust-badge-divider"></div>
       <div class="trust-badge">
         <svg class="trust-badge-icon" width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-          <rect x="2" y="4" width="16" height="12" rx="2" stroke="currentColor" stroke-width="1.5"/>
-          <path d="M6 10h8M10 7v6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+          <path d="M2 14l5-5 3 3 7-7M12 5h5v5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
         </svg>
         <div>
-          <span class="trust-badge-value">+3,000</span>
-          <span class="trust-badge-label">Marcas activas en México y Latam</span>
+          <span class="trust-badge-value">Confían en Sacs</span>
+          <span class="trust-badge-label trust-badge-quienes">Las marcas con mayor crecimiento del país</span>
         </div>
       </div>
       <div class="trust-badge-divider"></div>
@@ -1867,6 +1866,8 @@ const incluyeTodos = [
   color: var(--color-text-tertiary);
 }
 
+.trust-badge-quienes { display: block; max-width: 22ch; line-height: 1.3; }
+.trust-badge-estrellas { color: #E8A838; font-size: 0.8125rem; letter-spacing: 1px; margin-left: 2px; }
 .trust-badge-value {
   display: block;
   font-family: var(--font-display);

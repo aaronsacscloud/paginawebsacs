@@ -16,8 +16,8 @@ import BaseLayout from '../../layouts/BaseLayout.astro';
       <h1 class="lp-h1">Tu punto de venta, ecommerce e inventario. Todo en uno.</h1>
       <p class="lp-sub">Vende en tienda y en linea, controla el stock de todas tus sucursales y toma decisiones con datos reales.</p>
       <div class="lp-trust-pills">
-        <span class="lp-pill"><svg width="14" height="14" viewBox="0 0 20 20" fill="none"><path d="M10 1l2.39 4.84L18 6.71l-4 3.9.94 5.5L10 13.48l-4.94 2.63.94-5.5-4-3.9 5.61-.87L10 1z" fill="#E8A838"/></svg> 4.8/5 Google</span>
-        <span class="lp-pill">+3,000 marcas</span>
+        <span class="lp-pill"><svg width="14" height="14" viewBox="0 0 20 20" fill="none"><path d="M10 1l2.39 4.84L18 6.71l-4 3.9.94 5.5L10 13.48l-4.94 2.63.94-5.5-4-3.9 5.61-.87L10 1z" fill="#E8A838"/></svg> ★★★★★ 4.8/5 en Google</span>
+        <span class="lp-pill">Confían las marcas con mayor crecimiento del país</span>
         <span class="lp-pill">99.9% uptime</span>
       </div>
     </div>
@@ -69,7 +69,7 @@ import BaseLayout from '../../layouts/BaseLayout.astro';
 <!-- ═══ STATS BAR ═══ -->
 <section class="lp-stats">
   <div class="lp-stats-grid">
-    <div class="lp-stat"><span class="lp-stat-num">+3,000</span><span class="lp-stat-label">marcas activas</span></div>
+    <div class="lp-stat"><span class="lp-stat-num" aria-label="5 estrellas">★★★★★</span><span class="lp-stat-label">4.8 de 5 en Google</span></div>
     <div class="lp-stat"><span class="lp-stat-num">42</span><span class="lp-stat-label">sucursales en 1 cuenta</span></div>
     <div class="lp-stat"><span class="lp-stat-num">98%</span><span class="lp-stat-label">precision de inventario</span></div>
     <div class="lp-stat"><span class="lp-stat-num">15 min</span><span class="lp-stat-label">configuracion inicial</span></div>
@@ -237,6 +237,7 @@ import BaseLayout from '../../layouts/BaseLayout.astro';
 .lp-stats-grid { max-width: 900px; margin: 0 auto; display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-6); }
 @media (min-width: 768px) { .lp-stats-grid { grid-template-columns: repeat(4, 1fr); } }
 .lp-stat { text-align: center; }
+.lp-stat-num[aria-label] { color: #E8A838; letter-spacing: 2px; }
 .lp-stat-num { display: block; font-family: var(--font-display); font-size: clamp(1.25rem, 2.5vw, 1.75rem); font-weight: 800; color: #fff; letter-spacing: -0.02em; }
 .lp-stat-label { display: block; font-size: 0.75rem; color: rgba(255,255,255,0.5); margin-top: 4px; }
 

@@ -128,8 +128,8 @@ export const pageContent: Record<string, any> = {
     ],
     "stats": [
       {
-        "value": "+3,000",
-        "label": "Tiendas usando Sacs POS"
+        "value": "★★★★★",
+        "label": "4.8 de 5 en Google"
       },
       {
         "value": "2 seg",

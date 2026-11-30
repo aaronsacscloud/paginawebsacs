@@ -140,19 +140,18 @@ import { casosCarrusel } from '../data/casos-carrusel';
               <path d="M10 1l2.39 4.84L18 6.71l-4 3.9.94 5.5L10 13.48l-4.94 2.63.94-5.5-4-3.9 5.61-.87L10 1z" fill="#E8A838"/>
             </svg>
             <div>
-              <span class="hero-badge-value">4.7/5</span>
+              <span class="hero-badge-value">4.7/5 <span class="hero-badge-estrellas" aria-label="5 estrellas">★★★★★</span></span>
               <span class="hero-badge-label">113 reseñas en Google</span>
             </div>
           </div>
           <div class="hero-badge-divider"></div>
           <div class="hero-badge">
             <svg class="hero-badge-icon" width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-              <rect x="2" y="4" width="16" height="12" rx="2" stroke="currentColor" stroke-width="1.5"/>
-              <path d="M6 10h8M10 7v6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+              <path d="M2 14l5-5 3 3 7-7M12 5h5v5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
             </svg>
             <div>
-              <span class="hero-badge-value">+3,000</span>
-              <span class="hero-badge-label">Marcas activas en México y Latam</span>
+              <span class="hero-badge-value">Confían en Sacs</span>
+              <span class="hero-badge-label">Las marcas con mayor<br />crecimiento del país</span>
             </div>
           </div>
           <div class="hero-badge-divider"></div>
@@ -3352,11 +3351,11 @@ import { casosCarrusel } from '../data/casos-carrusel';
   <div class="reels-header">
     <span class="reels-eyebrow">Casos de éxito</span>
     <h2 class="reels-title">Líderes del retail ya crecen con <span class="reels-title-logo">Sacs</span></h2>
-    <p class="reels-subtitle">Desde una boutique hasta cadenas con 100+ tiendas — el mismo sistema. Estos son algunos de los casos más recientes.</p>
+    <p class="reels-subtitle">Las marcas con mayor crecimiento del país confían en Sacs. Desde una boutique hasta cadenas con 100+ tiendas — el mismo sistema. Estos son algunos de los casos más recientes.</p>
     <div class="reels-stats" role="list">
       <div class="reels-stat" role="listitem">
-        <span class="reels-stat-num">+3,000</span>
-        <span class="reels-stat-label">marcas confían en Sacs</span>
+        <span class="reels-stat-num" aria-label="5 estrellas"><span class="reels-stat-estrellas">★★★★★</span></span>
+        <span class="reels-stat-label">4.7 de 5 en Google</span>
       </div>
       <div class="reels-stat-sep" aria-hidden="true"></div>
       <div class="reels-stat" role="listitem">
@@ -12527,6 +12526,9 @@ import { casosCarrusel } from '../data/casos-carrusel';
     letter-spacing: -0.04em;
     color: var(--color-primary-texto, #3A62C4);
   }
+  /* Las estrellas ocupan el renglón de una cifra sin desbordar la columna. */
+  .reels-stat-estrellas { font-size: 0.6em; letter-spacing: 0.04em; color: #E8A838; vertical-align: middle; }
+  .hero-badge-estrellas { color: #E8A838; font-size: 0.8125rem; letter-spacing: 1px; margin-left: 2px; }
   .reels-stat-unit {
     font-size: 0.7em;
     margin-left: 2px;

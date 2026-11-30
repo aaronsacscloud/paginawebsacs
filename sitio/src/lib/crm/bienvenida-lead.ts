@@ -75,12 +75,12 @@ function htmlBienvenida(intro: string): string {
             <div style="font:600 11px/1.4 -apple-system,'Segoe UI',Roboto,sans-serif;color:#8a8590;margin-top:4px">acompañando al retail</div>
           </td>
           <td align="center" style="padding-top:18px;width:33%">
-            <div style="font:800 17px/1 -apple-system,'Segoe UI',Roboto,sans-serif;color:#5B4BD6">★ 4.8/5</div>
+            <div style="font:800 17px/1 -apple-system,'Segoe UI',Roboto,sans-serif;color:#5B4BD6">★★★★★ 4.8</div>
             <div style="font:600 11px/1.4 -apple-system,'Segoe UI',Roboto,sans-serif;color:#8a8590;margin-top:4px">en Google Reviews</div>
           </td>
           <td align="center" style="padding-top:18px;width:33%">
-            <div style="font:800 17px/1 -apple-system,'Segoe UI',Roboto,sans-serif;color:#5B4BD6">3,000+ marcas</div>
-            <div style="font:600 11px/1.4 -apple-system,'Segoe UI',Roboto,sans-serif;color:#8a8590;margin-top:4px">han operado con nosotros</div>
+            <div style="font:800 17px/1 -apple-system,'Segoe UI',Roboto,sans-serif;color:#5B4BD6">Confían en Sacs</div>
+            <div style="font:600 11px/1.4 -apple-system,'Segoe UI',Roboto,sans-serif;color:#8a8590;margin-top:4px">las marcas con mayor crecimiento del país</div>
           </td>
         </tr></table>
       </td></tr>

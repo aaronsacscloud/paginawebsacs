@@ -269,10 +269,15 @@ ganar.
   vende** (hero, scroll, plano `suite:true` + `rotuloSuite`, SuiteProblemas,
   SuitePlanes `notaComplemento`, personalización del nav). La consignación
   entrante es `consignacion_gate.suiteActiva()` — nunca "Plan Controla".
-- **SuiteProblemas y el pie "3,000 marcas" traen defaults de marcas de ropa**:
-  en un giro nuevo SIEMPRE pasar `entrada`, `filas` y `quienes` propios.
-- **El +3,000 del GiroBanner es prop** (`selloMarcas`) — en multimarca "marcas"
-  significa las de terceros y hay que decir "negocios de moda".
+- **SuiteProblemas trae defaults de marcas de ropa**: en un giro nuevo SIEMPRE
+  pasar `entrada`, `filas` y `quienes` propios.
+- **NUNCA una cifra de clientes ("+N marcas", "más de N negocios").** Orden del
+  dueño (30-nov-2026): se quitó de todo el sitio. La carta de presentación son
+  **las 5 estrellas de Google** (★★★★★ 4.8) y la frase general **"Las marcas
+  con mayor crecimiento del país confían en Sacs"**, adaptada al giro ("Los
+  negocios de moda con mayor crecimiento del país…"), sin números.
+- **El sello del centro del GiroBanner es prop** (`quienesConfian`) — en
+  multimarca "marcas" significa las de terceros y hay que decir "negocios de moda".
 - **En consigna no hay "compra"**: el % vendido es "de lo que dejó", y la
   liquidación sale del acuerdo de comisión, no de piezas × costo.
 - **Los proveedores tienen geografía**: la mezclilla es Torreón/Tehuacán, León
@@ -369,10 +374,10 @@ Cómo se les habla:
 - **Las cifras de `SuiteCifras` son de la casa, no del producto.** Es el único
   lugar de la página donde se contesta "¿y ustedes quiénes son?"; gastarlo en
   "24 SKU de un modelo" es repetir lo que tres bloques arriba ya se explicó.
-  Las cuatro que van hoy en los tres giros: **+3,000 negocios activos ·
-  +$7,600 millones transaccionados · 20+ personas de soporte, en México ·
-  #1 en retail especializado**. Sólo cambia el primer rótulo para nombrar el
-  giro.
+  Las cuatro que van hoy en todos los giros: **★★★★★ 4.8 de 5 en Google
+  (`{ estrellas: true, rotulo: '4.8 DE 5 EN GOOGLE' }`) · +$7,600 millones
+  transaccionados · 20+ personas de soporte, en México · #1 en retail
+  especializado**. Ninguna cifra de cuántos clientes tenemos (ver arriba).
 - **Las unidades de dinero se confirman antes de publicarse.** En México un
   *billón* son un millón de millones: "$7.6 billones" habría publicado casi la
   quinta parte del PIB del país. Casi siempre es una lectura de *billion* en

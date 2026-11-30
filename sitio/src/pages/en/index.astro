@@ -100,8 +100,8 @@ const softwareSchema = {
         <a href="/en/pricing" class="en-btn en-btn-outline">See pricing (from {startingUsd} USD/mo)</a>
       </div>
       <div class="en-proof">
-        <div class="en-proof-item"><strong>4.8/5</strong><span>Google Reviews</span></div>
-        <div class="en-proof-item"><strong>3,000+</strong><span>active brands in Mexico &amp; Latin America</span></div>
+        <div class="en-proof-item"><strong>4.8/5 <span class="en-stars" aria-label="5 stars">★★★★★</span></strong><span>Google Reviews</span></div>
+        <div class="en-proof-item"><strong>Trusted by</strong><span>the fastest-growing brands in Mexico</span></div>
         <div class="en-proof-item"><strong>99.9%</strong><span>uptime</span></div>
       </div>
     </div>
@@ -177,6 +177,7 @@ const softwareSchema = {
     .en-proof-item { display: flex; flex-direction: column; align-items: center; }
     .en-proof-item strong { font-family: var(--font-display); font-size: 1.5rem; font-weight: 800; color: var(--color-text-primary); }
     .en-proof-item span { font-size: 0.8125rem; color: var(--color-text-tertiary); max-width: 160px; text-align: center; }
+    .en-proof-item strong .en-stars { color: #E8A838; font-size: 0.875rem; letter-spacing: 1px; max-width: none; }
 
     .en-topics { padding: clamp(64px, 9vw, 120px) 0; background: #fff; }
     .en-header-block { text-align: center; margin-bottom: 44px; }
