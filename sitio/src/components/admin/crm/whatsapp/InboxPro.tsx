@@ -75,10 +75,23 @@ export default function InboxPro() {
   // trabajo real, por eso abre el inbox. «Sin respuesta» es el espejo: yo
   // escribí y no me han contestado, para dar seguimiento de corrido.
   const [chipWa, setChipWa] = useState<'nocontestadas' | 'abiertas' | 'sinrespuesta' | 'mias' | 'resueltas'>('nocontestadas');
+  /* ══ CADA PESTAÑA LE PIDE SU BANDEJA AL SERVIDOR (30-nov-2026) ════════════
+     Reporte del dueño: «en mobile la sección de no contestadas me aparece
+     vacía» — y en web decía 36.
+     Las pestañas del teléfono pedían SIEMPRE la misma lista («abiertas», por
+     fecha, 50 por página) y luego filtraban en el teléfono. «No contestadas»
+     era entonces «las que esperan respuesta DENTRO de las 50 más recientes»:
+     bastaba un masivo de la tarde —50 salientes nuevas encima— para que la
+     página trajera 1 de las 36 (medido) y la pestaña saliera vacía. El número
+     de la pestaña salía de la misma página, así que también mentía.
+     Ahora cada pestaña pide la bandeja del servidor que usa el escritorio
+     (la misma regla y el mismo número que el menú de la web), y la página de
+     50 ya viene con lo que toca. */
   useEffect(() => {
     if (!isMobile) return;
-    setMostrar(chipWa === 'resueltas' ? 'resueltas' : 'abiertas');
-    setFiltros(f => ({ ...f, filtro: chipWa === 'mias' ? 'mias' : 'todas' }));
+    setMostrar(chipWa === 'resueltas' ? 'resueltas' : chipWa === 'abiertas' || chipWa === 'mias' ? 'abiertas' : 'conversaciones');
+    const filtro = chipWa === 'mias' ? 'mias' : chipWa === 'nocontestadas' ? 'no_leidas' : chipWa === 'sinrespuesta' ? 'sin_respuesta' : 'todas';
+    setFiltros(f => ({ ...f, filtro }));
   }, [isMobile, chipWa]);
   const [lista, setLista] = useState<any[] | null>(null);
   const [counts, setCounts] = useState<any>({});
@@ -586,10 +599,12 @@ export default function InboxPro() {
      justo lo que rompe el render. */
   useEffect(() => {
     if (!isMobile || !lista) return;
+    // Del servidor, igual que el número de la pestaña: contando la página
+    // cargada, el punto se encendía o no según lo que cupiera en 50 filas.
     const vivas = lista.filter((c: any) => !c.virtual && c.estado_crm !== 'resuelta');
     const vals: Record<string, number> = {
-      nocontestadas: vivas.filter((c: any) => c.ultima_direccion === 'entrante').length,
-      sinrespuesta: vivas.filter(sinRespuestaDeEllos).length,
+      nocontestadas: typeof counts?.no_leidas === 'number' ? counts.no_leidas : vivas.filter((c: any) => c.ultima_direccion === 'entrante').length,
+      sinrespuesta: typeof counts?.sin_respuesta === 'number' ? counts.sin_respuesta : vivas.filter(sinRespuestaDeEllos).length,
     };
     const sig: Record<string, boolean> = {};
     for (const k of Object.keys(vals)) {
@@ -1275,8 +1290,11 @@ export default function InboxPro() {
   const sinRespuestaDeEllos = (c: any) => c.ultima_direccion === 'saliente' && c.estado_crm !== 'resuelta'
     && (!!c.ultimo_entrante_at || c.ultimo_canal === 'email');   // el correo no tiene ventana de 24 h: entra como antes
   const sinVirtuales = (lista || []).filter((c: any) => !c.virtual);
-  const nPendientes = sinVirtuales.filter(esperaRespuesta).length;
-  const nSinResp = sinVirtuales.filter(sinRespuestaDeEllos).length;
+  /* Los números de las pestañas son los del SERVIDOR (toda la bandeja), no
+     los de la página cargada: contando la página, «No contestadas» decía 1
+     cuando eran 36. Sin conteo todavía (primer pintado), se cae a la página. */
+  const nPendientes = typeof counts?.no_leidas === 'number' ? counts.no_leidas : sinVirtuales.filter(esperaRespuesta).length;
+  const nSinResp = typeof counts?.sin_respuesta === 'number' ? counts.sin_respuesta : sinVirtuales.filter(sinRespuestaDeEllos).length;
 
   if (isMobile) {
     return (
@@ -1497,7 +1515,9 @@ export default function InboxPro() {
                     // El conteo de las dos vistas de trabajo se ve SIEMPRE, no
                     // solo cuando están activas: es el número que dice si hay
                     // algo que hacer sin tener que tocar nada.
-                    const n = v === 'nocontestadas' ? nPendientes : v === 'sinrespuesta' ? nSinResp : on && lista ? convs.length : null;
+                    // Con la lista ya filtrada en el servidor, la página trae 50:
+                    // el total de la bandeja es el del servidor.
+                    const n = v === 'nocontestadas' ? nPendientes : v === 'sinrespuesta' ? nSinResp : on && lista ? (totalLista || convs.length) : null;
                     return (
                       <button key={v} className={'m-chip' + (on ? ' on' : '') + (v === 'nocontestadas' && nPendientes > 0 && !on ? ' urge' : '')} onClick={() => setChipWa(v)}>
                         {nuevosM[v] && <span className="wa-pulso" style={{ display: 'inline-block', width: 6, height: 6, borderRadius: 999, background: '#5B4BD6', marginRight: 5, verticalAlign: 'middle' }} />}
