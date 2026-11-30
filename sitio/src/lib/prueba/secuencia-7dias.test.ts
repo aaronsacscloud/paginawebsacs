@@ -4,7 +4,8 @@
  *
  * Correr:  node --experimental-strip-types --import ./scripts/de-registrar-hooks.mjs src/lib/prueba/secuencia-7dias.test.ts
  */
-import { PASOS_7DIAS, SECUENCIA_7DIAS, evaluaCondicion, salidaPorAvance, casoGiro, contextoPrueba, mapaWa, type Avance } from './secuencia-7dias.ts';
+import { PASOS_7DIAS, SECUENCIA_7DIAS, evaluaCondicion, salidaPorAvance, casoGiro, contextoPrueba, mapaWa, CONTRATAR_URL, type Avance } from './secuencia-7dias.ts';
+import { CORREOS_7DIAS } from './correos-7dias.ts';
 import { simular, avanceFalso } from './simulador-7dias.ts';
 import { valoresPlantilla } from '../whatsapp/variables-plantilla.ts';
 
@@ -99,6 +100,15 @@ const d5 = D.envios.find((e) => e.paso.orden === 5)!;
 es([d5.plantilla, d5.valores?.length, d5.valores?.[2]], ['prueba_seguimiento_v1', 3, 'https://www.sacscloud.com/agendar/demo'], 'D: aprobada → la de 30 min con el link en {{3}}');
 const d10 = D.envios.find((e) => e.paso.orden === 10)!;
 es(d10.valores, ['Lucía', 'https://www.sacscloud.com/agendar/demo', 'Fernanda, del área de ventas de Sacscloud'], 'D: prueba_terminada lleva agenda y firma');
+
+// ── «Contratar» dentro de la sesión (Aaron, 30-nov): correos y WhatsApp abren sacs5 con el modal, no la página ──────
+es(CONTRATAR_URL, 'https://sacs5.sacscloud.com/?contratar=1', 'el deep link de contratar es de sacs5');
+es(contextoPrueba({ prueba_cuenta: 'botasnorte' }, null).link_contratar, CONTRATAR_URL, 'el motor llena {{link_contratar}}');
+es(JSON.stringify(CORREOS_7DIAS).includes('sacscloud.com/contratar'), false, 'ningún correo manda a la página de contratar');
+es(['Prueba gratis 7 días (6) — Mañana termina tu prueba', 'Prueba gratis 7 días (7) — Tu prueba terminó', 'Prueba gratis 7 días (9) — Tu cuenta sigue guardada']
+  .map((n) => JSON.stringify(CORREOS_7DIAS.find((c) => c.nombre === n)!.bloques).includes('{{link_contratar|' + CONTRATAR_URL + '}}')),
+  [true, true, true], 'los botones de contratar de los correos abren el modal en la sesión');
+es([8, 10].map((o) => JSON.stringify(paso(o).wa_mapa_generica).includes(CONTRATAR_URL)), [true, true], 'los WhatsApp de fin de prueba llevan el deep link');
 
 console.log(`secuencia-7dias: ${ok} bien, ${fallas.length} mal`);
 if (fallas.length) { console.error(fallas.join('\n')); process.exit(1); }

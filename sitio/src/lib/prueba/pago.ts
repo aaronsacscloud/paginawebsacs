@@ -1,6 +1,10 @@
 /**
  * PRUEBA GRATIS · PAGAR Y QUE LA CUENTA SE REACTIVE SOLA (sacs5, SOP-158532 lote 3).
  *
+ * DESDE EL 30-NOV-2026 el camino principal es DENTRO de sacs5: el modal «Contratar» cobra con el Card Payment Brick por el
+ * puente servidor-a-servidor /api/pagar/prueba-puente (ver «Pago DENTRO de sacs5» abajo). Esta página /contratar queda
+ * como respaldo. Ambos caminos terminan igual: solo el webhook convierte la cuenta.
+ *
  * El botón «Contratar» de sacs5 (barra de la prueba y pantalla del día 7) lleva a
  * `/contratar?prueba=<slug>`. Esa página muestra los planes y, al elegir uno, el
  * servidor arma el cobro de Mercado Pago LIGADO a la cuenta:
@@ -137,6 +141,141 @@ export async function crearPagoPrueba(o: { slug: string; plan: Plan; ciclo: Cicl
   const link = cx.modo === 'prueba' ? (pref.sandbox_init_point || pref.init_point) : pref.init_point;
   if (!link) throw new Error('Mercado Pago no devolvió un link de pago.');
   return { link, monto, simulado: false };
+}
+
+// ── Pago DENTRO de sacs5 (orden de Aaron, 30-nov: «que no me saque de ahí») ────────────────────────────────────
+// sacs5 abre un modal con los planes y cobra ahí mismo con el Card Payment Brick de Mercado Pago. El navegador solo
+// tokeniza la tarjeta (con la public key); el cobro lo crea ESTE servidor por el puente servidor-a-servidor
+// `/api/pagar/prueba-puente` (secreto SACS5_PAGO_PUENTE_SECRET, que solo tiene la edge `contratar-plan` de sacs5). La
+// cuenta (slug) la pone sacs5 desde la sesión; el monto sale de aquí; y la cuenta la CONVIERTE SOLO EL WEBHOOK, igual
+// que con /contratar (external_reference prueba:<slug>:<plan>:<ciclo>, monto revisado contra este mismo precio).
+
+/** Los precios públicos de los planes ya traen el IVA: el desglose se saca del total (lo cobrado no cambia). */
+export const TASA_IVA = 0.16;
+const r2 = (n: number) => Math.round(n * 100) / 100;
+
+export function desglose(total: number): { subtotal: number; iva: number; total: number } {
+  const subtotal = r2(total / (1 + TASA_IVA));
+  return { subtotal, iva: r2(total - subtotal), total };
+}
+
+export type PlanSacs5 = {
+  id: string; nombre: string; descripcion: string; destacado: boolean; etiqueta: string | null;
+  mensual: { subtotal: number; iva: number; total: number };
+  anual: { subtotal: number; iva: number; total: number };
+  /** Lo que sale al mes pagando el año. */
+  anualAlMes: number;
+};
+
+/** Los planes que se venden hoy, con su desglose. Lo lee el modal de sacs5 por el puente. */
+export function planesParaSacs5(): PlanSacs5[] {
+  return planesPublicos.map((p) => ({
+    id: p.id, nombre: p.name, descripcion: p.description, destacado: !!p.highlighted, etiqueta: p.badge || null,
+    mensual: desglose(precio(p, 'mensual')),
+    anual: desglose(precio(p, 'anual')),
+    anualAlMes: p.annual.mxn,
+  }));
+}
+
+/**
+ * La public key de Mercado Pago del MISMO entorno que la credencial activa (prueba o producción). No es secreta (va al
+ * navegador), pero tiene que ser del par del token: un token de prueba con una key de producción no cobra. null = no
+ * configurada o en modo simulado (el modal de sacs5 usa entonces el pago simulado).
+ */
+export async function publicKeyPrueba(): Promise<{ publicKey: string | null; modo: 'prueba' | 'produccion' | null }> {
+  if (pagoSimulado()) return { publicKey: null, modo: null };
+  const { conexionActiva } = await import('../pagos/mercadopago');
+  const cx = await conexionActiva();
+  if (!cx) return { publicKey: null, modo: null };
+  const key = ENV(cx.modo === 'produccion' ? 'MP_PUBLIC_KEY_PRODUCCION' : 'MP_PUBLIC_KEY_PRUEBA');
+  // Mismo candado que el token: la key de un entorno empieza con su prefijo (TEST- / APP_USR-).
+  const esDePrueba = key.startsWith('TEST-');
+  if (!key || (cx.modo === 'produccion') === esDePrueba) return { publicKey: null, modo: cx.modo };
+  return { publicKey: key, modo: cx.modo };
+}
+
+export type Tarjeta = {
+  token: string; payment_method_id: string; issuer_id?: string | null;
+  payer_email: string; doc_tipo?: string | null; doc_numero?: string | null;
+};
+
+export type ResultadoCobro =
+  | { ok: true; estado: 'aprobado' | 'en_proceso'; pagoId: string; monto: number; simulado: boolean }
+  | { ok: false; estado: 'rechazado' | 'error'; mensaje: string; detalle?: string };
+
+/** Lo que Mercado Pago dice de una tarjeta rechazada, dicho sin tecnicismos. */
+export function mensajeRechazo(detalle: string): string {
+  const d = String(detalle || '');
+  if (d.includes('insufficient_amount')) return 'La tarjeta no tiene saldo suficiente. Prueba con otra.';
+  if (d.includes('bad_filled_security_code')) return 'Revisa el código de seguridad de la tarjeta.';
+  if (d.includes('bad_filled_date')) return 'Revisa la fecha de vencimiento de la tarjeta.';
+  if (d.includes('bad_filled')) return 'Revisa los datos de la tarjeta.';
+  if (d.includes('call_for_authorize')) return 'Tu banco pide que autorices el pago. Llámale y vuelve a intentarlo.';
+  if (d.includes('card_disabled')) return 'La tarjeta está desactivada. Actívala con tu banco o usa otra.';
+  if (d.includes('duplicated_payment')) return 'Ya hiciste un pago igual hace un momento. Espera la confirmación.';
+  if (d.includes('max_attempts')) return 'Llegaste al límite de intentos con esta tarjeta. Usa otra.';
+  if (d.includes('high_risk') || d.includes('blacklist')) return 'El pago no fue aprobado. Usa otra tarjeta o escríbele a Fernanda.';
+  return 'El banco no aprobó el pago. Prueba con otra tarjeta.';
+}
+
+/**
+ * Cobra con la tarjeta tokenizada por el Brick. NO convierte la cuenta: eso lo hace el webhook al recibir el aviso del
+ * pago aprobado (mismo camino ya revisado). En modo simulado no hay webhook, así que se corre aquí `procesarPagoPrueba`
+ * como lo hace /api/pagar/prueba-simulada (la misma regla del monto).
+ */
+export async function cobrarTarjetaPrueba(o: { slug: string; plan: Plan; ciclo: Ciclo; tarjeta: Tarjeta; clave: string }):
+  Promise<ResultadoCobro> {
+  const monto = precio(o.plan, o.ciclo);
+  const ref = referenciaPrueba(o.slug, o.plan.id, o.ciclo);
+
+  if (pagoSimulado()) {
+    // Tarjeta de prueba del modo simulado: el token «simulado-rechazo» enseña la pantalla de rechazo.
+    if (o.tarjeta.token === 'simulado-rechazo') {
+      return { ok: false, estado: 'rechazado', mensaje: mensajeRechazo('cc_rejected_insufficient_amount'), detalle: 'simulado' };
+    }
+    const id = 'sim-' + crypto.createHash('sha256').update(ref + ':' + o.clave).digest('hex').slice(0, 16);
+    const res = await procesarPagoPrueba({ slug: o.slug, plan: o.plan.id, ciclo: o.ciclo },
+      { id, monto, moneda: 'MXN', metodo: 'simulado', fecha: new Date().toISOString(), email: o.tarjeta.payer_email });
+    if (!res.ok) return { ok: false, estado: 'error', mensaje: 'No pudimos activar tu cuenta. Escríbele a Fernanda.', detalle: res.error };
+    return { ok: true, estado: 'aprobado', pagoId: id, monto, simulado: true };
+  }
+
+  const { conexionActiva, mpFetch } = await import('../pagos/mercadopago');
+  const cx = await conexionActiva();
+  if (!cx) return { ok: false, estado: 'error', mensaje: 'El pago en línea no está disponible ahorita.' };
+  const identificacion = o.tarjeta.doc_tipo && o.tarjeta.doc_numero
+    ? { identification: { type: o.tarjeta.doc_tipo, number: o.tarjeta.doc_numero } } : {};
+  let pago: any;
+  try {
+    pago = await mpFetch('/v1/payments', {
+      method: 'POST',
+      // Mismo intento (doble clic, reintento de red) = el mismo cobro en Mercado Pago, nunca dos.
+      headers: { 'X-Idempotency-Key': `sacs5-prueba-${o.clave}` },
+      body: JSON.stringify({
+        transaction_amount: monto,
+        token: o.tarjeta.token,
+        description: `Sacs · Plan ${o.plan.name} · ${o.ciclo}`,
+        installments: 1,
+        payment_method_id: o.tarjeta.payment_method_id,
+        ...(o.tarjeta.issuer_id ? { issuer_id: o.tarjeta.issuer_id } : {}),
+        payer: { email: o.tarjeta.payer_email, ...identificacion },
+        external_reference: ref,
+        notification_url: ORIGEN() + '/api/revenue/mercadopago-webhook',
+        statement_descriptor: 'SACSCLOUD',
+        metadata: { prueba_slug: o.slug, plan: o.plan.id, ciclo: o.ciclo, origen: 'sacs5-modal' },
+      }),
+    }, cx);
+  } catch (e: any) {
+    console.error('[prueba-puente] Mercado Pago no creó el pago:', e?.message || e);
+    return { ok: false, estado: 'error', mensaje: 'No pudimos procesar el pago. Revisa los datos o intenta con otra tarjeta.' };
+  }
+  const estado = String(pago?.status || '');
+  const id = String(pago?.id || '');
+  if (estado === 'approved') return { ok: true, estado: 'aprobado', pagoId: id, monto, simulado: false };
+  if (estado === 'in_process' || estado === 'pending' || estado === 'authorized') {
+    return { ok: true, estado: 'en_proceso', pagoId: id, monto, simulado: false };
+  }
+  return { ok: false, estado: 'rechazado', mensaje: mensajeRechazo(pago?.status_detail), detalle: String(pago?.status_detail || estado) };
 }
 
 export type PagoAprobado = {

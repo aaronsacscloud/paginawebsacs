@@ -25,6 +25,12 @@ export const NOMBRE_SECUENCIA_14 = 'Prueba gratis · 14 días';
 export const FUENTE_PRUEBA_WEB = 'prueba_gratis_web';
 export const FIRMA = 'Fernanda, del área de ventas de Sacscloud';
 export const APP_URL = 'https://sacs5.sacscloud.com';
+/**
+ * «Contratar» SIEMPRE dentro de la sesión (Aaron, 30-nov-2026: «que no me saque de ahí»): abre sacs5 y ahí mismo el modal
+ * de planes y pago. Sin sesión, el login de sacs5 lo deja en el mismo modal al entrar. /contratar de la página queda solo
+ * como respaldo.
+ */
+export const CONTRATAR_URL = `${APP_URL}/?contratar=1`;
 /** Llamada de 30 min (Aaron, 30-nov-2026): «Demo personalizada» del CRM (event_types slug `demo`, 30 min, Google Meet). */
 export const AGENDA_URL = 'https://www.sacscloud.com/agendar/demo';
 /** Plantilla propia de seguimiento con la llamada de 30 min y el link de agenda en {{3}}. Mientras Meta no la apruebe, cada
@@ -123,8 +129,8 @@ export const PASOS_7DIAS: Paso[] = [
     cond: { estado: 'activa', dias_restantes: 2 },
     que: 'Te quedan 2 días (la barra de días ya lo dice dentro de sacs5)' },
   { orden: 8, dia: 7, canal: 'wa', plantilla: PLANTILLA_SEGUIMIENTO, generica: 'ti_seguimiento_marketing_v1',
-    wa_mapa: ['primer_nombre', T(`${SOY} Mañana termina tu prueba de Sacs. Todo lo que cargaste se queda guardado; si quieres seguir, te ayudo a elegir tu plan hoy mismo.`), T(AGENDA_URL)],
-    wa_mapa_generica: ['primer_nombre', T(`${SOY} Mañana termina tu prueba de Sacs. Todo lo que cargaste se queda guardado; si quieres seguir, te ayudo a elegir tu plan hoy mismo.`)],
+    wa_mapa: ['primer_nombre', T(`${SOY} Mañana termina tu prueba de Sacs. Todo lo que cargaste se queda guardado; si quieres seguir, contratas desde tu cuenta en ${CONTRATAR_URL} o te ayudo a elegir tu plan hoy mismo.`), T(AGENDA_URL)],
+    wa_mapa_generica: ['primer_nombre', T(`${SOY} Mañana termina tu prueba de Sacs. Todo lo que cargaste se queda guardado; si quieres seguir, contratas desde tu cuenta en ${CONTRATAR_URL} o te ayudo a elegir tu plan hoy mismo.`)],
     cond: { estado: 'activa', dias_restantes: 1 },
     que: 'Mañana termina (WhatsApp)' },
   { orden: 9, dia: 7, canal: 'correo', plantilla: 'Prueba gratis 7 días (6) — Mañana termina tu prueba',
@@ -132,7 +138,7 @@ export const PASOS_7DIAS: Paso[] = [
     que: 'Mañana termina (correo)' },
   { orden: 10, dia: 8, canal: 'wa', plantilla: 'prueba_terminada_v1', generica: 'ti_seguimiento_marketing_v1',
     wa_mapa: ['primer_nombre', T(AGENDA_URL), T(FIRMA)],
-    wa_mapa_generica: ['primer_nombre', T(`${SOY} Tu prueba de 7 días terminó y tu cuenta queda en pausa con todo guardado. Puedes contratar desde ${APP_URL}, pedirme 7 días más o platicarlo conmigo por aquí.`)],
+    wa_mapa_generica: ['primer_nombre', T(`${SOY} Tu prueba de 7 días terminó y tu cuenta queda en pausa con todo guardado. Puedes contratar desde tu cuenta en ${CONTRATAR_URL}, pedirme 7 días más o platicarlo conmigo por aquí.`)],
     cond: { estado: 'vencida' },
     que: 'Tu prueba terminó: contratar / 7 días más / hablar con Fernanda (WhatsApp)' },
   { orden: 11, dia: 8, canal: 'correo', plantilla: 'Prueba gratis 7 días (7) — Tu prueba terminó',
@@ -246,6 +252,7 @@ export function contextoPrueba(c: { prueba_cuenta?: string | null; giro?: string
   const wa = (t: string) => `https://wa.me/${WA_VENTAS}?text=${encodeURIComponent(t)}`;
   return {
     link_app: APP_URL,
+    link_contratar: CONTRATAR_URL,
     link_agenda: AGENDA_URL,
     cuenta: String(a?.tenant_slug || c.prueba_cuenta || ''),
     pasos_hechos: String(a?.pasos_hechos ?? 0),

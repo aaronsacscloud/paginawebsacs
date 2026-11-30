@@ -74,6 +74,7 @@ const VENTANAS: Record<string, { max: number; ms: number }> = {
   crear: { max: 10, ms: 15 * 60_000 },
   estado: { max: 120, ms: 5 * 60_000 },
   pagar: { max: 10, ms: 10 * 60_000 },   // lote 3: /api/pagar/prueba (cada uno crea una preferencia real de MP)
+  'puente-pagar': { max: 8, ms: 10 * 60_000 },   // pago dentro de sacs5: intentos con tarjeta POR CUENTA
 };
 const golpes = new Map<string, number[]>();
 
