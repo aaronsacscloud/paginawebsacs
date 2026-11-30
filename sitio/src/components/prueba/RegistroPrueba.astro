@@ -5,7 +5,9 @@
  *
  * Tres pasos, como las maquetas aprobadas:
  *   1 Tus datos            → POST /api/prueba/registro {accion:'codigo'}
- *   2 Confirma tu WhatsApp → {accion:'crear'} con el código de 6 números
+ *   2 Confirma tu código   → {accion:'crear'} con el código de 6 números que llegó al CORREO
+ *                            (sacs5 manda dos: correo y WhatsApp; solo el del correo crea la
+ *                            cuenta, el de WhatsApp solo confirma el número → 'falta_correo')
  *   3 Entra                → avance en vivo ({accion:'estado'}) y «Entrar a mi cuenta»
  * Más el estado «revisión» (antifraude de sacs5): Fernanda le escribe.
  *
@@ -38,7 +40,7 @@ const giroInicial = giros.some((g) => g.valor === giroUrl) ? giroUrl : '';
 
         <ol class="pg-steps" aria-label="Pasos">
           <li data-paso="1" class="activo"><span>1</span> Tus datos</li>
-          <li data-paso="2"><span>2</span> Confirma tu WhatsApp</li>
+          <li data-paso="2"><span>2</span> Confirma tu código</li>
           <li data-paso="3"><span>3</span> Entra</li>
         </ol>
 
@@ -102,8 +104,9 @@ const giroInicial = giros.some((g) => g.valor === giroUrl) ? giroUrl : '';
 
         <!-- PASO 2 -->
         <form id="pg-paso-2" class="pg-panel" novalidate hidden>
-          <h1 class="pg-title">Te mandamos un código <span id="pg-destino-txt"></span></h1>
-          <p class="pg-sub" id="pg-via-txt">Escribe los 6 números que te llegaron.</p>
+          <h1 class="pg-title" id="pg-titulo-2">Te mandamos un código</h1>
+          <p class="pg-sub">Escribe los 6 números que te llegaron a tu <b>correo</b> (revisa también spam o promociones).</p>
+          <p class="pg-wa-ok" id="pg-wa-ok" hidden>✓ WhatsApp confirmado</p>
 
           <div class="pg-codigo" id="pg-codigo">
             {[0, 1, 2, 3, 4, 5].map((i) => (
@@ -118,7 +121,7 @@ const giroInicial = giros.some((g) => g.valor === giroUrl) ? giroUrl : '';
 
           <div class="pg-reenviar">
             <button type="button" class="pg-link" id="pg-reenviar" disabled>Reenviar código en&nbsp;<b id="pg-cuenta">60</b>&nbsp;s</button>
-            <button type="button" class="pg-link" id="pg-por-correo">Mándamelo por correo</button>
+            <span class="pg-mini" id="pg-quedan"></span>
           </div>
           <button type="button" class="pg-link pg-volver" id="pg-volver">← Cambiar mis datos</button>
         </form>
@@ -247,6 +250,10 @@ const giroInicial = giros.some((g) => g.valor === giroUrl) ? giroUrl : '';
 .pg-reenviar { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
 .pg-link { background: none; border: none; padding: 4px 0; font: inherit; font-size: 0.875rem; color: var(--color-primary-texto); cursor: pointer; font-weight: 600; }
 .pg-link:disabled { color: var(--color-text-tertiary); cursor: default; font-weight: 500; }
+.pg-wa-ok { margin: -4px 0 0; font-size: 0.85rem; font-weight: 700; color: var(--color-secondary-texto, #1A8F7A); }
+.pg-wa-ok[hidden] { display: none; }
+.pg-reenviar { align-items: center; }
+.pg-title b { font-weight: 800; word-break: break-all; }
 .pg-volver { align-self: flex-start; color: var(--color-text-tertiary); font-weight: 500; }
 
 .pg-avance { list-style: none; padding: 0; margin: 4px 0; display: grid; gap: 12px; }
@@ -398,9 +405,9 @@ const giroInicial = giros.some((g) => g.valor === giroUrl) ? giroUrl : '';
     return true;
   }
 
-  async function pedirCodigo(via: 'whatsapp' | 'correo', btn: HTMLButtonElement) {
+  async function pedirCodigo() {
     const r = await api({
-      accion: 'codigo', via,
+      accion: 'codigo',
       nombre: datos.nombre, negocio: datos.negocio, giro: datos.giro, whatsapp: datos.whatsapp, correo: datos.correo,
       empresa_web: datos.empresa_web, huella: huella(), origen: origen(),
       tiempo_llenado_ms: inicioLlenado ? Date.now() - inicioLlenado : 0,
@@ -416,10 +423,17 @@ const giroInicial = giros.some((g) => g.valor === giroUrl) ? giroUrl : '';
     datos = d;
     const btn = $<HTMLButtonElement>('pg-enviar');
     cargando(btn, true, 'Enviando tu código…');
-    const r = await pedirCodigo('whatsapp', btn);
+    const r = await pedirCodigo();
     cargando(btn, false);
     if (r.ok && r.estado === 'revision') return enRevision();
-    if (!r.ok) return errorEn(1, r);
+    if (!r.ok) {
+      // sacs5 puede decir qué campo está mal.
+      const ids: Record<string, string> = { nombre: 'pg-nombre', negocio: 'pg-negocio', correo: 'pg-correo', whatsapp: 'pg-whatsapp' };
+      if (r.campo && ids[r.campo]) $(ids[r.campo]).closest('.pg-field')?.classList.add('mal');
+      return errorEn(1, r);
+    }
+    reenviosQuedan = MAX_REENVIOS;
+    $('pg-wa-ok').hidden = true;
     entrarPaso2(r);
   });
 
@@ -427,15 +441,19 @@ const giroInicial = giros.some((g) => g.valor === giroUrl) ? giroUrl : '';
   const cajas = Array.from(document.querySelectorAll<HTMLInputElement>('#pg-codigo input'));
   let reloj: number | undefined;
 
+  // sacs5 permite 5 reenvíos por solicitud (el 6.º responde 'limite').
+  const MAX_REENVIOS = 5;
+  let reenviosQuedan = MAX_REENVIOS;
+
   function entrarPaso2(r: any) {
     ficha = r.ficha;
     if (r.simulado) $('pg-sim').hidden = false;
-    const porCorreo = r.via === 'correo';
-    $('pg-destino-txt').textContent = porCorreo ? `a tu correo` : `al ${datos.whatsappLegible}`;
-    $('pg-via-txt').textContent = porCorreo
-      ? `Revisa ${datos.correo} (y la carpeta de spam). Escribe los 6 números.`
-      : 'Te llegó por WhatsApp. Escribe los 6 números.';
-    $('pg-por-correo').hidden = porCorreo;
+    const t = $('pg-titulo-2');
+    t.textContent = 'Te mandamos un código a ';
+    const b = document.createElement('b'); b.textContent = datos.correo; t.appendChild(b);
+    if (r.whatsapp_enviado) t.appendChild(document.createTextNode(' y a tu WhatsApp'));
+    $('pg-quedan').textContent = reenviosQuedan < MAX_REENVIOS && reenviosQuedan > 0
+      ? `Te ${reenviosQuedan === 1 ? 'queda 1 reenvío' : `quedan ${reenviosQuedan} reenvíos`}` : '';
     cajas.forEach((c) => (c.value = ''));
     errorEn(2, null);
     mostrar('pg-paso-2', 2);
@@ -443,7 +461,16 @@ const giroInicial = giros.some((g) => g.valor === giroUrl) ? giroUrl : '';
     arrancarReloj();
   }
 
+  function habilitarReenvio() {
+    const b = $<HTMLButtonElement>('pg-reenviar');
+    clearInterval(reloj);
+    if (reenviosQuedan <= 0) { b.disabled = true; b.textContent = 'Ya no hay más reenvíos'; return; }
+    b.disabled = false;
+    b.textContent = `Reenviar código (${reenviosQuedan})`;
+  }
+
   function arrancarReloj() {
+    if (reenviosQuedan <= 0) return habilitarReenvio();
     let s = 60;
     const b = $<HTMLButtonElement>('pg-reenviar');
     b.disabled = true;
@@ -453,7 +480,7 @@ const giroInicial = giros.some((g) => g.valor === giroUrl) ? giroUrl : '';
       s -= 1;
       const c = document.getElementById('pg-cuenta');
       if (c) c.textContent = String(s);
-      if (s <= 0) { clearInterval(reloj); b.disabled = false; b.textContent = 'Reenviar código'; }
+      if (s <= 0) { clearInterval(reloj); habilitarReenvio(); }
     }, 1000);
   }
 
@@ -504,32 +531,43 @@ const giroInicial = giros.some((g) => g.valor === giroUrl) ? giroUrl : '';
     creando = false;
     if (!r.ok) { detenerAvance(); mostrar('pg-paso-2', 2); return fallaCodigo(r); }
     if (r.estado === 'revision') { detenerAvance(); return enRevision(); }
+    // 'creando': la cuenta existe y los productos se siembran en segundo plano;
+    // el botón sale cuando `estado` diga 'creada'.
+    if (r.estado === 'creando') return esperarCreada(r);
     terminar(r);
   });
 
   function fallaCodigo(r: any) {
-    $('pg-codigo').classList.add('mal');
-    errorEn(2, r);
+    const box = { ...r };
+    if (r.motivo === 'falta_correo') {
+      // Escribió el de WhatsApp: su número quedó confirmado, pero el que crea la cuenta es el del correo.
+      $('pg-wa-ok').hidden = false;
+    } else {
+      $('pg-codigo').classList.add('mal');
+      if (r.motivo === 'codigo' && r.intentos_restantes != null) {
+        box.mensaje = `${r.mensaje} Te quedan ${r.intentos_restantes} ${r.intentos_restantes === 1 ? 'intento' : 'intentos'}.`;
+      }
+      // Vencido o sin intentos: el reenvío se habilita ya, sin esperar el reloj.
+      if (r.motivo === 'vencido') habilitarReenvio();
+    }
+    errorEn(2, box);
     cajas.forEach((c) => (c.value = ''));
     cajas[0].focus();
   }
 
   $('pg-reenviar').addEventListener('click', async () => {
+    if (reenviosQuedan <= 0) return;
     const b = $<HTMLButtonElement>('pg-reenviar');
     cargando(b, true, 'Enviando…');
-    const r = await pedirCodigo('whatsapp', b);
+    // Mismo WhatsApp y correo → sacs5 reusa la solicitud y manda códigos nuevos (los anteriores ya no sirven).
+    const r = await pedirCodigo();
     cargando(b, false);
     if (r.ok && r.estado === 'revision') return enRevision();
-    if (!r.ok) return errorEn(2, r);
-    entrarPaso2(r);
-  });
-  $('pg-por-correo').addEventListener('click', async () => {
-    const b = $<HTMLButtonElement>('pg-por-correo');
-    cargando(b, true, 'Enviando…');
-    const r = await pedirCodigo('correo', b);
-    cargando(b, false);
-    if (r.ok && r.estado === 'revision') return enRevision();
-    if (!r.ok) return errorEn(2, r);
+    if (!r.ok) {
+      if (r.motivo === 'limite') { reenviosQuedan = 0; habilitarReenvio(); }
+      return errorEn(2, r);
+    }
+    reenviosQuedan -= 1;
     entrarPaso2(r);
   });
   $('pg-volver').addEventListener('click', () => { clearInterval(reloj); mostrar('pg-paso-1', 1); });
@@ -547,12 +585,31 @@ const giroInicial = giros.some((g) => g.valor === giroUrl) ? giroUrl : '';
     sondeo = window.setInterval(async () => {
       const s = await api({ accion: 'estado', ficha });
       if (!s?.ok) return;
+      if (s.revision) { detenerAvance(); return enRevision(); }
       marcar('sucursal', !!s.pasos?.sucursal);
       marcar('productos', !!s.pasos?.productos);
       marcar('axo', !!s.pasos?.axo);
     }, 1500);
   }
   function detenerAvance() { clearInterval(sondeo); }
+
+  async function esperarCreada(r: any) {
+    detenerAvance();
+    const hasta = Date.now() + 120_000;
+    while (Date.now() < hasta) {
+      const s = await api({ accion: 'estado', ficha });
+      if (s?.revision) return enRevision();
+      if (s?.ok) {
+        marcar('sucursal', !!s.pasos?.sucursal);
+        marcar('productos', !!s.pasos?.productos);
+        marcar('axo', !!s.pasos?.axo);
+        if (s.listo) return terminar(r);
+      }
+      await new Promise((ok) => setTimeout(ok, 1500));
+    }
+    // La cuenta ya existe aunque la siembra siga: se le deja entrar igual.
+    terminar(r);
+  }
 
   function terminar(r: any) {
     detenerAvance();

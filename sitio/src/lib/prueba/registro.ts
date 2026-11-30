@@ -8,16 +8,20 @@
  *
  * Contrato con sacs5 (lo construye otra sesión en sacs5):
  *   POST ${SACS5_REGISTRO_URL}
- *   headers: x-registro-secret, x-visitante-ip, user-agent
- *   {accion:'codigo', nombre, negocio, giro, whatsapp, correo, huella, origen, tiempo_llenado_ms, canal_codigo:'pagina'}
- *     → {ok:true, verificacion_id, vence_en, codigo?} | {ok:false, motivo, mensaje}
+ *   headers: x-registro-secret, x-visitante-ip (OBLIGATORIA), x-visitante-ua
+ *   Contrato completo: sacs5 docs/prueba-gratis/contrato-registro.md (rama nube/prueba-gratis-lote1).
+ *   {accion:'codigo', …, canal_codigo:'pagina'}
+ *     → {ok:true, verificacion_id, vence_en, correo_enviado, codigo}  (codigo = el de WhatsApp;
+ *       el del CORREO lo manda sacs5 y nunca sale) | {ok:false, motivo:'datos'|'limite'|'ya_tuvo_prueba'|'revision'}
+ *     Reenviar = volver a llamar 'codigo' con el mismo WhatsApp y correo (máx. 5).
  *   {accion:'crear', verificacion_id, codigo, password}
- *     → {ok:true, estado:'creada'|'revision', tenant_slug, login_url, acceso?:{magic_link}}
- *   {accion:'estado', verificacion_id} → avance de creación
+ *     → SOLO el código del correo crea: {ok:true, estado:'creada'|'creando'|'revision', tenant_slug, login_url, prueba_fin, acceso}
+ *       con el de WhatsApp → {ok:false, motivo:'falta_correo'}; además codigo | vencido | ya_tiene_cuenta | datos
+ *   {accion:'estado', verificacion_id} → {ok, estado, pasos:{sucursal, productos, axo}}
  *
  * Interruptores (variables de entorno):
  *   PRUEBA_GRATIS_AUTO=1         → /prueba-gratis muestra el formulario (si no, sigue yendo a WhatsApp).
- *   SACS5_REGISTRO_URL=simulado  → no llama a sacs5: responde como él (código 123456, crea en 3 s)
+ *   SACS5_REGISTRO_URL=simulado  → no llama a sacs5: responde como él (correo 123456, WhatsApp 654321, crea en 3 s)
  *                                  y NO escribe nada en el CRM ni manda WhatsApp/correo.
  *   PRUEBA_CRM_ESCRIBIR=0        → contra sacs5 real, pero sin tocar el CRM (para ensayos).
  */
@@ -128,7 +132,7 @@ export type Ctx = { ip: string; ua: string };
 
 export async function llamarSacs5(body: Record<string, any>, ctx: Ctx, timeoutMs = 55_000): Promise<any> {
   const cfg = config();
-  if (cfg.simulado) return simular(body);
+  if (cfg.simulado) return simular(body, ctx);
   if (!cfg.url || !cfg.secreto) {
     console.error('[prueba] falta SACS5_REGISTRO_URL o REGISTRO_PRUEBA_SECRET');
     return { ok: false, motivo: 'servicio', mensaje: 'El registro automático no está disponible ahorita.' };
@@ -142,6 +146,7 @@ export async function llamarSacs5(body: Record<string, any>, ctx: Ctx, timeoutMs
         'Content-Type': 'application/json',
         'x-registro-secret': cfg.secreto,
         'x-visitante-ip': ctx.ip,
+        'x-visitante-ua': ctx.ua.slice(0, 400),
         'user-agent': ctx.ua.slice(0, 400),
       },
       body: JSON.stringify(body),
@@ -160,52 +165,91 @@ export async function llamarSacs5(body: Record<string, any>, ctx: Ctx, timeoutMs
 }
 
 // ── Simulador (SACS5_REGISTRO_URL=simulado) ───────────────────────────────
-// Responde con la forma del contrato para probar la página en local sin sacs5.
-// Disparadores para los estados de error, por el CORREO del formulario:
-//   contiene «limite»   → {ok:false, motivo:'limite'}
-//   contiene «yatuvo»   → {ok:false, motivo:'ya_tuvo_prueba'}
-//   contiene «cuenta»   → {ok:false, motivo:'ya_tiene_cuenta'}
-//   contiene «revision» → el código pasa, pero `crear` responde estado 'revision'
-// El código bueno siempre es 123456; la cuenta tarda 3 s en quedar.
-const SIM_CODIGO = '123456';
-const simVerificaciones = new Map<string, { correo: string; negocio: string; inicio?: number }>();
+// Responde con la forma del contrato de sacs5 (docs/prueba-gratis/contrato-registro.md,
+// rama nube/prueba-gratis-lote1) para probar la página en local sin sacs5.
+//   · Dos códigos: el del CORREO (123456, lo «manda» sacs5) es el único que crea la
+//     cuenta; el de WhatsApp (654321, vuelve en `codigo`) responde `falta_correo`.
+//   · Reenvío: mismo WhatsApp y correo → misma verificacion_id, códigos nuevos
+//     (en el simulador siguen siendo los mismos), máx. 5 reenvíos (el 6.º → limite).
+//   · 5 intentos por código: los equivocados descuentan; al agotarse → vencido.
+//   · Reintento de `crear` ya creada: solo 15 min, da un enlace nuevo.
+// Disparadores por el CORREO del formulario:
+//   «limite» → limite · «yatuvo» → ya_tuvo_prueba · «enrevision» → revision en `codigo`
+//   «revision» → `crear` responde estado 'revision' · «cuenta» → `crear` responde ya_tiene_cuenta
+//   «lento» → `crear` responde estado 'creando' y `estado` termina a los 3 s
+const SIM_CORREO = '123456';
+const SIM_WHATSAPP = '654321';
+type SimVer = { correo: string; whatsapp: string; negocio: string; reenvios: number; intentos: number; creada?: number; inicio?: number; whatsappOk?: boolean };
+const simVerificaciones = new Map<string, SimVer>();
 
 function slugDe(s: string) {
   return (s || 'mi-tienda').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30) || 'mi-tienda';
+    .replace(/[^a-z0-9]+/g, '').slice(0, 30) || 'mitienda';
 }
 
 const espera = (ms: number) => new Promise(r => setTimeout(r, ms));
 
-async function simular(b: Record<string, any>): Promise<any> {
-  await espera(500);
+async function simular(b: Record<string, any>, ctx: Ctx): Promise<any> {
+  await espera(400);
+  if (!ctx.ip) return { ok: false, motivo: 'datos', mensaje: 'No pudimos validar tu conexión.' };
   if (b.accion === 'codigo') {
     const correo = String(b.correo || '').toLowerCase();
-    if (correo.includes('limite')) return { ok: false, motivo: 'limite', mensaje: 'Hoy ya se hicieron muchos registros desde esta conexión.' };
-    if (correo.includes('yatuvo')) return { ok: false, motivo: 'ya_tuvo_prueba', mensaje: 'Este negocio ya tuvo una prueba gratis.' };
-    if (correo.includes('cuenta')) return { ok: false, motivo: 'ya_tiene_cuenta', mensaje: 'Este correo ya tiene una cuenta de Sacs.' };
+    const whatsapp = String(b.whatsapp || '').replace(/\D/g, '');
+    if (correo.includes('limite')) return { ok: false, motivo: 'limite', mensaje: 'Por ahora no podemos recibir más registros desde tu conexión.' };
+    if (correo.includes('yatuvo')) return { ok: false, motivo: 'ya_tuvo_prueba', mensaje: 'No pudimos activar tu prueba automáticamente.' };
+    if (correo.includes('enrevision')) return { ok: false, motivo: 'revision', mensaje: 'Ya tenemos tu solicitud; te escribimos pronto.' };
+    // Reenvío: la solicitud que espera código con el mismo WhatsApp y correo.
+    for (const [id, v] of simVerificaciones) {
+      if (!v.creada && v.correo === correo && v.whatsapp === whatsapp) {
+        if (v.reenvios >= 5) return { ok: false, motivo: 'limite', mensaje: 'Ya te mandamos varios códigos. Escríbenos y te ayudamos.' };
+        v.reenvios += 1; v.intentos = 5;
+        return { ok: true, verificacion_id: id, vence_en: new Date(Date.now() + 10 * 60_000).toISOString(), correo_enviado: true, codigo: SIM_WHATSAPP };
+      }
+    }
     const id = 'sim_' + crypto.randomBytes(6).toString('hex');
-    simVerificaciones.set(id, { correo, negocio: String(b.negocio || '') });
-    return { ok: true, verificacion_id: id, vence_en: new Date(Date.now() + 10 * 60_000).toISOString(), codigo: SIM_CODIGO };
+    simVerificaciones.set(id, { correo, whatsapp, negocio: String(b.negocio || ''), reenvios: 0, intentos: 5 });
+    return { ok: true, verificacion_id: id, vence_en: new Date(Date.now() + 10 * 60_000).toISOString(), correo_enviado: true, codigo: SIM_WHATSAPP };
   }
   if (b.accion === 'crear') {
     const v = simVerificaciones.get(String(b.verificacion_id));
-    if (!v) return { ok: false, motivo: 'vencido', mensaje: 'El código ya venció. Pide uno nuevo.' };
-    if (String(b.codigo) !== SIM_CODIGO) return { ok: false, motivo: 'codigo', mensaje: 'El código no es correcto.' };
-    if (v.correo.includes('revision')) return { ok: true, estado: 'revision', tenant_slug: null, login_url: null };
-    v.inicio = Date.now();
-    await espera(3000);
+    if (!v) return { ok: false, motivo: 'vencido', mensaje: 'Tu código ya venció. Pide uno nuevo.' };
+    if (v.intentos <= 0) return { ok: false, motivo: 'vencido', intentos_agotados: true, mensaje: 'Se acabaron los intentos. Pide un código nuevo.' };
+    const cod = String(b.codigo || '');
+    if (cod === SIM_WHATSAPP && !v.creada) { v.whatsappOk = true; return { ok: false, motivo: 'falta_correo', mensaje: 'Ese es el código de WhatsApp. Escribe el que te llegó a tu correo.' }; }
+    if (cod !== SIM_CORREO) {
+      v.intentos -= 1;
+      if (v.intentos <= 0) return { ok: false, motivo: 'vencido', intentos_agotados: true, mensaje: 'Se acabaron los intentos. Pide un código nuevo.' };
+      return { ok: false, motivo: 'codigo', intentos_restantes: v.intentos, mensaje: 'El código no es correcto.' };
+    }
     const slug = slugDe(v.negocio);
-    return {
-      ok: true, estado: 'creada', tenant_slug: slug,
-      login_url: 'https://sacs5.sacscloud.com/login',
-      acceso: { magic_link: `https://sacs5.sacscloud.com/login?simulado=${slug}` },
-    };
+    const fin = new Date(Date.now() + 7 * 86_400_000).toISOString();
+    const acceso = { magic_link: `https://sacs5.sacscloud.com/#simulado=${slug}` };
+    if (v.creada) {
+      if (Date.now() - v.creada > 15 * 60_000) return { ok: false, motivo: 'vencido', mensaje: 'Tu cuenta ya está creada. Entra con tu correo.' };
+      return { ok: true, estado: 'creada', tenant_slug: slug, login_url: 'https://sacs5.sacscloud.com', prueba_fin: fin, productos_demo: 12, acceso };
+    }
+    if (v.correo.includes('cuenta')) return { ok: false, motivo: 'ya_tiene_cuenta', mensaje: 'Ese correo ya tiene una cuenta de Sacs.' };
+    if (v.correo.includes('revision')) return { ok: true, estado: 'revision', mensaje: 'Revisamos tu registro y te escribimos pronto.' };
+    v.inicio = Date.now();
+    if (v.correo.includes('lento')) {
+      v.creada = Date.now();
+      return { ok: true, estado: 'creando', tenant_slug: slug, login_url: 'https://sacs5.sacscloud.com', prueba_fin: fin, acceso };
+    }
+    await espera(3000);
+    v.creada = Date.now();
+    return { ok: true, estado: 'creada', tenant_slug: slug, login_url: 'https://sacs5.sacscloud.com', prueba_fin: fin, productos_demo: 12, acceso };
   }
   if (b.accion === 'estado') {
     const v = simVerificaciones.get(String(b.verificacion_id));
-    const ms = v?.inicio ? Date.now() - v.inicio : 0;
-    return { ok: true, estado: ms >= 3000 ? 'creada' : 'creando', pasos: { sucursal: ms > 800, productos: ms > 1800, axo: ms >= 3000 } };
+    if (!v) return { ok: false, motivo: 'no_existe' };
+    const ms = v.inicio ? Date.now() - v.inicio : 0;
+    const lento = v.correo.includes('lento');
+    const total = 3000;
+    return {
+      ok: true, estado: v.inicio && ms >= total ? 'creada' : 'creando',
+      pasos: { sucursal: ms > 800, productos: ms > (lento ? 2600 : 1800), axo: ms > 1200 },
+      tenant_slug: slugDe(v.negocio),
+    };
   }
   return { ok: false, motivo: 'datos', mensaje: 'Acción desconocida.' };
 }
@@ -217,8 +261,10 @@ export function normalizarEstado(j: any) {
   const listo = estado === 'creada' || j?.listo === true;
   return {
     ok: !!j?.ok,
+    motivo: j?.ok ? null : String(j?.motivo || 'servicio'),
     estado: estado || null,
     listo,
+    revision: estado === 'revision',
     pasos: {
       sucursal: listo || !!(p.sucursal ?? p.sucursal_caja ?? p.caja),
       productos: listo || !!(p.productos ?? p.productos_ejemplo),
@@ -230,14 +276,3 @@ export function normalizarEstado(j: any) {
 // ── Utilidades de datos ───────────────────────────────────────────────────
 export const limpio = (v: unknown, max = 120) => String(v ?? '').replace(/[\u0000-\u001f\u007f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
 export const correoValido = (c: string) => /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(c) && c.length <= 120;
-
-/** «+52 55 1234 5678» → «+52 •• •••• 5678». */
-export function mascaraTel(t: string) {
-  const d = t.replace(/\D/g, '');
-  return d.length < 4 ? t : `+${d.slice(0, d.length - 10) || ''} •• •••• ${d.slice(-4)}`.replace('+ ', '+');
-}
-export function mascaraCorreo(c: string) {
-  const [u, dom] = c.split('@');
-  if (!dom) return c;
-  return `${u.slice(0, 2)}${'•'.repeat(Math.max(1, Math.min(6, u.length - 2)))}@${dom}`;
-}

@@ -1,9 +1,11 @@
 // PRUEBA GRATIS AUTOMÁTICA · API pública del formulario /prueba-gratis.
 //
 //   POST /api/prueba/registro   (sin sesión; JSON)
-//   {accion:'codigo', nombre, negocio, giro, whatsapp, correo, huella, origen, tiempo_llenado_ms, via?:'whatsapp'|'correo'}
-//     → {ok:true, ficha, via, destino, vence_en} | {ok:false, motivo, mensaje}
-//   {accion:'crear', ficha, codigo} → {ok:true, estado:'creada'|'revision', entrar_url?, login_url?, password?}
+//   {accion:'codigo', nombre, negocio, giro, whatsapp, correo, huella, origen, tiempo_llenado_ms}
+//     → {ok:true, ficha, correo_enviado, whatsapp_enviado, vence_en} | {ok:false, motivo, mensaje, campo?}
+//     (también es el REENVÍO: mismos WhatsApp y correo → misma solicitud, máx. 5)
+//   {accion:'crear', ficha, codigo} → {ok:true, estado:'creada'|'creando'|'revision', entrar_url?, login_url?, password?}
+//     SOLO el código del CORREO crea la cuenta; el de WhatsApp da {ok:false, motivo:'falta_correo'}.
 //   {accion:'estado', ficha}        → {ok, listo, pasos:{sucursal, productos, axo}}
 //
 // Reenvía a la edge function `registro-prueba` de sacs5 (lib/prueba/registro.ts).
@@ -14,7 +16,7 @@
 import type { APIRoute } from 'astro';
 import {
   config, ipDe, limiteLocal, llamarSacs5, firmarFicha, leerFicha, generarPassword,
-  normalizarEstado, limpio, correoValido, mascaraTel, mascaraCorreo, type Ctx,
+  normalizarEstado, limpio, correoValido, type Ctx,
 } from '../../../lib/prueba/registro';
 import { telefonoWhatsApp } from '../../../lib/telefono';
 import { resolverAtribucion } from '../../../lib/atribucion-marketing';
@@ -34,7 +36,7 @@ function mensajeAmable(motivo: string, mensaje?: string | null) {
   switch (motivo) {
     case 'datos': return { mensaje: mensaje || 'Revisa tus datos: algo no quedó bien escrito.' };
     case 'limite': return {
-      mensaje: 'Hoy ya recibimos varios registros desde tu conexión. Escríbele a Fernanda de ventas y te activa tu prueba en unos minutos.',
+      mensaje: 'Ya recibimos varios intentos desde tu conexión o ya te mandamos varios códigos. Escríbele a Fernanda de ventas y te activa tu prueba en unos minutos.',
       accion: { texto: 'Escribir por WhatsApp', url: WA_VENTAS('Hola, quiero activar mi prueba gratis de Sacs.') },
     };
     case 'ya_tuvo_prueba': return {
@@ -45,8 +47,13 @@ function mensajeAmable(motivo: string, mensaje?: string | null) {
       mensaje: 'Ese correo ya tiene una cuenta de Sacs. Entra con tu usuario o recupera tu contraseña.',
       accion: { texto: 'Entrar a mi cuenta', url: LOGIN_SACS5 },
     };
-    case 'codigo': return { mensaje: mensaje || 'El código no es correcto. Revísalo e intenta otra vez.' };
-    case 'vencido': return { mensaje: 'Tu código ya venció. Pide uno nuevo.' };
+    case 'codigo': return { mensaje: 'El código no es correcto. Revisa el que te llegó a tu correo e intenta otra vez.' };
+    case 'falta_correo': return { mensaje: 'Ese es el código de WhatsApp: tu número quedó confirmado. Para crear tu cuenta escribe el código que te llegó a tu correo.' };
+    case 'vencido': return { mensaje: 'Tu código ya venció o se acabaron los intentos. Pide uno nuevo con «Reenviar código».' };
+    case 'revision': return {
+      mensaje: 'Ya tenemos tu solicitud. Fernanda de ventas te escribe en unos minutos para activar tu prueba.',
+      accion: { texto: 'Escribir por WhatsApp', url: WA_VENTAS('Hola, me registré para la prueba gratis de Sacs.') },
+    };
     case 'envio': return {
       mensaje: 'No pudimos mandarte el código. Escríbele a Fernanda de ventas y te activa tu prueba.',
       accion: { texto: 'Escribir por WhatsApp', url: WA_VENTAS('Hola, quiero activar mi prueba gratis de Sacs.') },
@@ -58,7 +65,8 @@ function mensajeAmable(motivo: string, mensaje?: string | null) {
   }
 }
 
-const error = (motivo: string, mensaje?: string | null, s = 200) => json({ ok: false, motivo, ...mensajeAmable(motivo, mensaje) }, s);
+const error = (motivo: string, mensaje?: string | null, s = 200, extra: Record<string, any> = {}) =>
+  json({ ok: false, motivo, ...mensajeAmable(motivo, mensaje), ...extra }, s);
 
 // Solo se cargan Supabase/Kapso/SendGrid cuando de verdad se va a escribir.
 const crm = () => import('../../../lib/prueba/crm');
@@ -123,39 +131,39 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
     if (!r?.ok) {
       const motivo = String(r?.motivo || 'servicio');
       // Aunque no pase, es un lead que levantó la mano: se registra (menos límite y datos).
-      if (cfg.escribirCrm && ['revision', 'ya_tuvo_prueba', 'ya_tiene_cuenta'].includes(motivo)) {
+      if (cfg.escribirCrm && ['revision', 'ya_tuvo_prueba'].includes(motivo)) {
         const m = await crm();
         const c = await m.asegurarContacto(datos, motivo);
         if (motivo === 'revision') await m.pruebaEnRevision(c?.contactId || null, datos, String(r?.mensaje || motivo), 'codigo');
       }
       if (motivo === 'revision') return json({ ok: true, estado: 'revision' });
-      return error(motivo, r?.mensaje);
+      return error(motivo, r?.mensaje, 200, r?.campo ? { campo: String(r.campo) } : {});
     }
 
+    // Dos códigos: el del CORREO lo manda sacs5 (y es el único que crea la cuenta);
+    // el de WhatsApp vuelve en `codigo` y lo manda la página con su plantilla. Es
+    // una señal extra (confirma el número), no un requisito para entrar. Sin
+    // plantilla aprobada simplemente no sale: NO se manda por correo, porque ese
+    // código no crea la cuenta y confundiría al cliente.
     let contactId: string | null = null;
-    let via: 'whatsapp' | 'correo' = b.via === 'correo' ? 'correo' : 'whatsapp';
+    const correoEnviado = r.correo_enviado !== false;
+    let whatsappEnviado = cfg.simulado && !!r.codigo;
     if (cfg.escribirCrm) {
       const m = await crm();
       const c = await m.asegurarContacto(datos);
       contactId = c?.contactId || null;
-      if (r.codigo) {
-        const codigo = String(r.codigo);
-        let salio = false;
-        if (via === 'whatsapp') salio = await m.codigoPorWhatsApp(whatsapp, codigo);
-        // Sin plantilla aprobada (o si WhatsApp falla) cae a correo.
-        if (!salio) { via = 'correo'; salio = await m.codigoPorCorreo(correo, nombre, codigo); }
-        if (!salio) return error('envio');
-      }
-      // Sin `codigo` en la respuesta, sacs5 lo mandó por su cuenta.
+      if (r.codigo) whatsappEnviado = await m.codigoPorWhatsApp(whatsapp, String(r.codigo));
     }
+    // El correo es lo único que crea la cuenta: si no salió, no hay forma de seguir sola.
+    if (!correoEnviado) return error('envio');
 
     const ficha = firmarFicha({
       v: String(r.verificacion_id), c: contactId, n: nombre, g: negocio, gi: giro, t: whatsapp, e: correo,
       x: Date.now() + 2 * 3_600_000,
     });
     return json({
-      ok: true, ficha, via, vence_en: r.vence_en || null,
-      destino: via === 'whatsapp' ? mascaraTel(whatsapp) : mascaraCorreo(correo),
+      ok: true, ficha, vence_en: r.vence_en || null,
+      correo_enviado: correoEnviado, whatsapp_enviado: whatsappEnviado,
       ...(cfg.simulado ? { simulado: true } : {}),
     });
   }
@@ -170,7 +178,16 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
     if (codigo.length !== 6) return error('codigo', 'El código tiene 6 números.');
     const password = generarPassword();
     const r = await llamarSacs5({ accion: 'crear', verificacion_id: ficha.v, codigo, password }, ctx, 120_000);
-    if (!r?.ok) return error(String(r?.motivo || 'servicio'), r?.mensaje);
+    if (!r?.ok) {
+      const motivo = String(r?.motivo || 'servicio');
+      if (motivo === 'falta_correo' && cfg.escribirCrm && ficha.c) await (await crm()).whatsappVerificado(ficha.c);
+      return error(motivo, r?.mensaje, 200, {
+        ...(r?.intentos_restantes != null ? { intentos_restantes: Number(r.intentos_restantes) } : {}),
+        ...(r?.intentos_agotados ? { intentos_agotados: true } : {}),
+        ...(r?.campo ? { campo: String(r.campo) } : {}),
+        ...(motivo === 'falta_correo' ? { whatsapp_verificado: true } : {}),
+      });
+    }
 
     const datos = { nombre: ficha.n, negocio: ficha.g, whatsapp: ficha.t, correo: ficha.e };
     if (r.estado === 'revision') {
@@ -189,8 +206,10 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
       mostrarPassword = password;
       if (cfg.escribirCrm) await (await crm()).accesoPorCorreo(ficha.e, ficha.n, loginUrl, password);
     }
+    // 'creando' = la cuenta ya existe y los productos se siembran en segundo plano:
+    // la página sigue consultando `estado` hasta 'creada' y entonces muestra el botón.
     return json({
-      ok: true, estado: 'creada', tenant_slug: slug || null,
+      ok: true, estado: r.estado === 'creando' ? 'creando' : 'creada', tenant_slug: slug || null,
       entrar_url: magic || loginUrl, login_url: loginUrl, correo: ficha.e,
       ...(mostrarPassword ? { password: mostrarPassword } : {}),
     });

@@ -5,6 +5,9 @@
  * arrastren Supabase/Kapso/SendGrid. Todas las funciones de aquí se llaman SOLO
  * cuando `config().escribirCrm` es verdadero (nunca en modo simulado).
  *
+ * El código del CORREO lo manda sacs5 (es el único que crea la cuenta); aquí
+ * solo sale el de WhatsApp, con la plantilla de autenticación.
+ *
  * NO usa `altaCuentaPrueba` de lib/crm/prueba.ts: esa crea la cuenta en sacs3,
  * que está descontinuado. La cuenta la crea sacs5; aquí solo se registra.
  */
@@ -176,20 +179,11 @@ const plantillaCorreo = (titulo: string, cuerpoHtml: string) => `
   <p style="font-size:14px;color:#4b5563;margin-top:28px">Saludos,<br>${FIRMA_VENTAS}</p>
 </div>`;
 
-export async function codigoPorCorreo(correo: string, nombre: string, codigo: string): Promise<boolean> {
-  const r = REMITENTE();
-  const primer = (nombre || '').split(' ')[0] || 'hola';
-  const html = plantillaCorreo(`Tu código es ${codigo}`, `
-  <p style="font-size:15px;line-height:1.55">Hola ${primer}, este es tu código para activar tu prueba gratis de Sacs:</p>
-  <div style="font-size:32px;font-weight:800;letter-spacing:8px;background:#f3f4f6;border-radius:12px;padding:16px;text-align:center;margin:16px 0">${codigo}</div>
-  <p style="font-size:13px;color:#6b7280">Vence en 10 minutos. Si tú no lo pediste, ignora este correo.</p>`);
-  const res = await enviar({
-    para: correo, asunto: `${codigo} es tu código de Sacs`, html,
-    texto: `Hola ${primer}, tu código para activar tu prueba gratis de Sacs es ${codigo}. Vence en 10 minutos.\n\nSaludos,\n${FIRMA_VENTAS}`,
-    fromEmail: r.email, fromNombre: r.nombre, categorias: ['prueba_codigo'],
-  }).catch((e: any) => ({ ok: false, error: String(e?.message || e) } as any));
-  if (!res.ok) console.error('[prueba] el código no salió por correo:', res.error);
-  return !!res.ok;
+/** El cliente escribió el código de WhatsApp: su número es suyo. Señal extra, no requisito. */
+export async function whatsappVerificado(contactId: string) {
+  const { data } = await supabase.from('contacts').select('company_id').eq('id', contactId).maybeSingle();
+  await actividad(contactId, (data as any)?.company_id || null, 'prueba_whatsapp_verificado',
+    'Confirmó su WhatsApp con el código de la prueba gratis', { automatico: true });
 }
 
 /** Cuando sacs5 no da enlace mágico: el acceso por correo para que nunca se quede fuera. */
