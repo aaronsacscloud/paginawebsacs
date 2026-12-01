@@ -2,7 +2,7 @@
 // Los números de aquí son los que dio el dueño: si una prueba falla, el precio
 // que ve el cliente cambió sin que nadie lo decidiera.
 import assert from 'node:assert';
-import { AXO_EXTRAS, precioStaff, detalleStaff, montoPlugin, aplicaPreciosPlugins, precioAxo, conIva, STAFF_PRECIO, MCP_PRECIO } from './plugins.ts';
+import { AXO_EXTRAS, precioMasIva, pesosExactos, totalConIva, PRECIOS_CATALOGO, precioStaff, detalleStaff, montoPlugin, aplicaPreciosPlugins, precioAxo, conIva, STAFF_PRECIO, MCP_PRECIO } from './plugins.ts';
 
 let n = 0;
 const t = (nombre: string, fn: () => void) => { fn(); n++; console.log('  ✓', nombre); };
@@ -82,6 +82,26 @@ t('AXO: anual con 20 %, equivale y ahorro como la presentación', () => {
 t('AXO: extras por uso (fotos $3 y $5, usuario extra $1,500, voz $10 por llamada)', () => {
   const m = Object.fromEntries(AXO_EXTRAS.map((e) => [e.id, e.precio]));
   assert.deepEqual(m, { usuario_extra: 1500, foto_alta: 3, foto_super_alta: 5, voz: 10 });
+});
+
+t('IVA: todo es + IVA y se enseña el total con IVA, al centavo', () => {
+  assert.equal(conIva(700), 812);
+  assert.equal(conIva(5460), 6333.6);
+  assert.equal(conIva(14900), 17284);
+  assert.equal(conIva(3), 3.48);
+  assert.equal(pesosExactos(6333.6), '$6,333.60');
+  assert.equal(pesosExactos(812), '$812');
+  assert.equal(totalConIva(5460), '$6,333.60 con IVA');
+  assert.equal(precioMasIva(700, 'al mes'), '$700 + IVA al mes ($812 con IVA)');
+  assert.equal(precioMasIva(5460, 'al año'), '$5,460 + IVA al año ($6,333.60 con IVA)');
+  assert.equal(precioMasIva(14900, 'al año'), '$14,900 + IVA al año ($17,284 con IVA)');
+});
+
+t('IVA: el detalle y el catálogo del CRM lo dicen', () => {
+  assert.match(detalleStaff(10, 'mensual'), /\$700 \+ IVA al mes \(\$812 con IVA\)/);
+  assert.match(detalleStaff(10, 'anual'), /\$5,460 \+ IVA al año \(\$6,333\.60 con IVA\)/);
+  assert.match(PRECIOS_CATALOGO.plugin_mcp.etiqueta, /\$14,900 \+ IVA al año \(\$17,284 con IVA\)/);
+  assert.match(PRECIOS_CATALOGO.plugin_staff.etiqueta, /\$70 \+ IVA por usuario al mes \(\$81\.20 con IVA\)/);
 });
 
 console.log(`precios de plugins: ${n} pruebas`);

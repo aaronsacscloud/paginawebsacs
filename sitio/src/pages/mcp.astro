@@ -10,7 +10,7 @@
  */
 import BaseLayout from '../layouts/BaseLayout.astro';
 import { SITIO } from '../data/entidad';
-import { MCP_PRECIO, IVA_NOTA, pesos } from '../lib/precios/plugins';
+import { MCP_PRECIO, IVA_NOTA, pesos, precioMasIva, totalConIva } from '../lib/precios/plugins';
 
 // Precio del plugin (dueño, 30-nov-2026): sale de src/lib/precios/plugins.ts, la fuente única de precios de plugins.
 const PRECIO_MCP = pesos(MCP_PRECIO.anual);
@@ -133,7 +133,7 @@ const FAQ = [
   { q: '¿Qué necesito para empezar?', a: 'Iniciar sesión en Sacs, copiar tu dirección MCP y pegarla en los ajustes de tu IA. No hay nada que instalar.' },
   { q: '¿Cada cuánto se actualiza?', a: 'Al mismo ritmo que Sacs: cada venta, recepción o traspaso se ve en cuanto ocurre. No hay una copia aparte que se quede atrás.' },
   { q: '¿De dónde salen las cifras?', a: 'De Sacs. Son las mismas del sistema y salen del mismo motor; la IA las lee, no las recalcula. Si una cifra te sorprende, pídele que te explique de dónde sale.' },
-  { q: '¿Cuánto cuesta?', a: `${PRECIO_MCP} al año, ${IVA_NOTA}. Es un plugin: se agrega a tu plan de Sacs. Las seis herramientas de cálculo para moda son gratuitas y no piden cuenta.` },
+  { q: '¿Cuánto cuesta?', a: `${precioMasIva(MCP_PRECIO.anual, 'al año')}. Es un plugin: se agrega a tu plan de Sacs. Las seis herramientas de cálculo para moda son gratuitas y no piden cuenta.` },
   { q: '¿En qué plan viene?', a: 'El MCP de tu cuenta viene incluido en el plan Automatiza. Las seis herramientas de cálculo para moda son gratuitas y no piden cuenta.' },
 ];
 
@@ -390,11 +390,12 @@ const schema = {
       <div class="mx-pre-g">
         <div>
           <p class="mx-eyebrow">Plugin · Sacs en tu IA</p>
-          <h2 class="mx-h2" id="mx-pre-h">{PRECIO_MCP} al año.</h2>
+          <h2 class="mx-h2" id="mx-pre-h">{PRECIO_MCP} + IVA al año.</h2>
+          <p class="mx-pre-ci">{totalConIva(MCP_PRECIO.anual)} al año.</p>
           <p class="mx-p">Un solo pago anual, {IVA_NOTA}, para conectar tu cuenta de Sacs a Claude, ChatGPT, Grok o la IA que uses, con tus permisos y sin instalar nada.</p>
         </div>
         <dl class="mx-pre-l">
-          <div><dt>Plugin MCP de tu cuenta</dt><dd>{PRECIO_MCP}<small>/año + IVA</small></dd></div>
+          <div><dt>Plugin MCP de tu cuenta</dt><dd>{PRECIO_MCP}<small>+ IVA al año</small><span class="mx-pre-dci">{totalConIva(MCP_PRECIO.anual)}</span></dd></div>
           <div><dt>Plataformas</dt><dd class="mx-pre-t">Claude, ChatGPT, Perplexity, Grok y cualquier cliente MCP</dd></div>
           <div><dt>Herramientas de cálculo para moda</dt><dd class="mx-pre-t">Gratis, sin cuenta</dd></div>
         </dl>
@@ -532,6 +533,8 @@ const schema = {
   .mx-pre-l dt { font-family: var(--font-display); font-size: 15px; font-weight: 600; }
   .mx-pre-l dd { margin: 0; font-family: var(--clash); font-size: clamp(26px, 3vw, 36px); font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .mx-pre-l dd small { margin-left: 4px; font-family: var(--font-body); font-size: 13px; font-weight: 600; color: var(--tenue); }
+  .mx-pre-ci { margin: 14px 0 0; font-family: var(--font-display); font-size: 18px; font-weight: 600; color: var(--tenue); }
+  .mx-pre-dci { display: block; margin-top: 4px; text-align: right; font-family: var(--font-body); font-size: 13px; font-weight: 600; color: var(--tenue); }
   .mx-pre-l .mx-pre-t { font-family: var(--font-body); font-size: 14.5px; font-weight: 500; color: var(--tenue); white-space: normal; text-align: right; }
   .mx-precio .mx-ctas { margin-top: 32px; }
   @media (min-width: 960px) { .mx-pre-g { grid-template-columns: 1fr 1fr; gap: 6vw; align-items: end; } }

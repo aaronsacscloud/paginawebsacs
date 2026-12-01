@@ -83,7 +83,7 @@ function detalleVistas(meta: any): string {
   return lineas.join('\n');
 }
 import { calcQuoteTotals } from '../../lib/quotes/totals';
-import { montoPlugin, detalleStaff, precioDePlugin } from '../../lib/precios/plugins';
+import { montoPlugin, detalleStaff, precioDePlugin, precioMasIva } from '../../lib/precios/plugins';
 import Cargando, { Corazones } from './crm/ui/Cargando';
 import { SeccionWA } from './crm/whatsapp/ConfigWhatsApp';
 import TrabajoEnvios from './TrabajoEnvios';
@@ -792,7 +792,10 @@ export default function RevenueHub({ _initialTab, _hideNav }: RevenueHubProps = 
       const porUsuario = precioDePlugin(p.slug)?.porUsuario;
       const usuarios = porUsuario ? porUsuario.minimo : undefined;
       const monto = porUsuario ? (montoPlugin(p.slug, modalidad as any, usuarios) || 0) : (Number(precio) || 0);
-      setQf({ ...qf, items: [...items, {
+      // Los plugins son MÁS IVA (dueño, 1-dic-2026): si la cotización iba «Sin IVA», pasa a sumar el
+      // 16 % encima. Si ya decía «IVA incluido» se respeta: ahí lo decidió quien cotiza.
+      const ivaPlugin = !qf.iva_mode || qf.iva_mode === 'sin' ? { iva_mode: 'suma', iva_incluido: true } : {};
+      setQf({ ...qf, ...ivaPlugin, items: [...items, {
         tipo: 'extra', categoria_comision: 'plugin',
         nombre: p.nombre, plan_slug: p.slug,
         descripcion: porUsuario ? detalleStaff(usuarios!, modalidad === 'anual' ? 'anual' : 'mensual') : (p.descripcion || ''),
@@ -2944,9 +2947,10 @@ export default function RevenueHub({ _initialTab, _hideNav }: RevenueHubProps = 
                               return (
                                 <button key={m} onClick={() => elegirPlugin(p, m)}
                                   style={{ ...S.btnSmall, borderColor: '#ddd6fb', color: '#5B4BD6', fontWeight: 700 }}>
+                                  {/* Todo plugin es MÁS IVA (dueño, 1-dic-2026): se ve el + IVA y el total con IVA. */}
                                   {etiqueta} · {p.por_usuario
-                                    ? `${fmt(Number(precio))} con ${p.por_usuario.minimo} usuarios · $${p.por_usuario.unitarioMes} c/u al mes`
-                                    : precio ? fmt(Number(precio)) : 'a la medida'}
+                                    ? `${precioMasIva(Number(precio))} con ${p.por_usuario.minimo} usuarios · ${precioMasIva(p.por_usuario.unitarioMes, 'c/u al mes')}`
+                                    : precio ? precioMasIva(Number(precio)) : 'a la medida'}
                                 </button>
                               );
                             })}
@@ -3101,6 +3105,11 @@ export default function RevenueHub({ _initialTab, _hideNav }: RevenueHubProps = 
                     <option value="suma">Sumar IVA 16% al total</option>
                     <option value="incluido">IVA incluido en precios</option>
                   </select>
+                  {ivaMode !== 'suma' && items.some((it: any) => precioDePlugin(it.plan_slug)) && (
+                    <div style={{ marginTop: 4, fontSize: '0.6875rem', color: '#C0554E' }}>
+                      Los plugins son más IVA: lo normal es «Sumar IVA 16% al total».
+                    </div>
+                  )}
                 </div>
                 {ivaMode !== 'sin' && (
                   <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.8125rem', marginBottom: 4 }}>

@@ -17,6 +17,29 @@
 /** Cómo se dice el IVA en todo lo que enseña un precio de plugin. */
 export const IVA_NOTA = 'más IVA';
 
+/** IVA de México. TODOS los precios de plugins y de AXO son MÁS IVA (dueño, 1-dic-2026) y se enseñan
+ *  con su total con IVA al lado: «$700 + IVA al mes ($812 con IVA)». */
+export const IVA = 0.16;
+/** El precio con IVA, al centavo: 5,460 → 6,333.60. */
+export const conIva = (n: number) => Math.round(n * (1 + IVA) * 100) / 100;
+
+/** $5,460 — pesos sin centavos, con comas (lo que se lee en la página). */
+export const pesos = (n: number) => '$' + Math.round(n).toLocaleString('en-US');
+
+/** Pesos con centavos solo si los hay: 812 → «$812», 6333.6 → «$6,333.60». */
+export const pesosExactos = (n: number) => {
+  const c = Math.round(n * 100) / 100;
+  const entero = Number.isInteger(c);
+  return '$' + c.toLocaleString('en-US', { minimumFractionDigits: entero ? 0 : 2, maximumFractionDigits: 2 });
+};
+
+/** «$812 con IVA» del precio antes de IVA. */
+export const totalConIva = (n: number) => `${pesosExactos(conIva(n))} con IVA`;
+
+/** La forma única de decir un precio de plugin: «$700 + IVA al mes ($812 con IVA)». `periodo` va tal cual: «al mes», «al año», «por foto». */
+export const precioMasIva = (n: number, periodo = '') =>
+  `${pesosExactos(n)} + IVA${periodo ? ' ' + periodo : ''} (${totalConIva(n)})`;
+
 /** Descuento del pago anual: el mismo 35 % de los planes (×7.8 = 12 × 0.65). */
 export const DESCUENTO_ANUAL = 0.35;
 
@@ -74,8 +97,8 @@ export function detalleStaff(usuarios: number, periodo: 'mensual' | 'anual'): st
     ? ` (se cobran ${STAFF_PRECIO.minimoUsuarios}, el mínimo)` : ` (mínimo ${STAFF_PRECIO.minimoUsuarios})`;
   const base = `${c.usuariosCobrados} usuarios × $${STAFF_PRECIO.porUsuarioMes} al mes${minimo}`;
   return periodo === 'anual'
-    ? `${base} · pago anual con ${Math.round(DESCUENTO_ANUAL * 100)}% de descuento, ${IVA_NOTA}`
-    : `${base}, ${IVA_NOTA}`;
+    ? `${base} · pago anual con ${Math.round(DESCUENTO_ANUAL * 100)}% de descuento: ${precioMasIva(c.anual, 'al año')}`
+    : `${base}: ${precioMasIva(c.mensual, 'al mes')}`;
 }
 
 // ─── Sacs en tu IA · MCP ───
@@ -128,9 +151,6 @@ export const AXO_EXTRAS: readonly ExtraAxo[] = [
   { id: 'voz', concepto: 'Voz', detalle: 'Llamadas de cobranza, confirmación y seguimiento (Super Power 20x y Corporativo 50x).', precio: 10, unidad: 'por llamada completada' },
 ];
 
-/** IVA de México, solo para enseñar el «total con IVA» que trae la presentación. */
-export const IVA = 0.16;
-export const conIva = (n: number) => Math.round(n * (1 + IVA));
 
 // ─── Catálogo del CRM ───
 // Lo que /api/crm/arr/plans pone encima de la fila de `plans`. `porUsuario`
@@ -156,23 +176,23 @@ export const PRECIOS_CATALOGO: Record<string, PrecioCatalogo> = {
   [STAFF_PRECIO.slug]: {
     slug: STAFF_PRECIO.slug,
     nombre: 'Plugin Staff',
-    descripcion: `Checador, horarios, vacaciones, expedientes, actas y prenómina de tu equipo. $${STAFF_PRECIO.porUsuarioMes} por usuario al mes, mínimo ${STAFF_PRECIO.minimoUsuarios} usuarios; pago anual con ${Math.round(DESCUENTO_ANUAL * 100)}% de descuento. Precios ${IVA_NOTA}.`,
+    descripcion: `Checador, horarios, vacaciones, expedientes, actas y prenómina de tu equipo. ${precioMasIva(STAFF_PRECIO.porUsuarioMes, 'por usuario al mes')}, mínimo ${STAFF_PRECIO.minimoUsuarios} usuarios; pago anual con ${Math.round(DESCUENTO_ANUAL * 100)}% de descuento.`,
     modalidades: ['mensual', 'anual'],
     precio_mensual: staffMin.mensual,
     precio_anual: staffMin.anual,
     precio_vitalicio: null,
     porUsuario: { unitarioMes: STAFF_PRECIO.porUsuarioMes, minimo: STAFF_PRECIO.minimoUsuarios },
-    etiqueta: `$${STAFF_PRECIO.porUsuarioMes} por usuario al mes · mínimo ${STAFF_PRECIO.minimoUsuarios}`,
+    etiqueta: `${precioMasIva(STAFF_PRECIO.porUsuarioMes, 'por usuario al mes')} · mínimo ${STAFF_PRECIO.minimoUsuarios}`,
   },
   [MCP_PRECIO.slug]: {
     slug: MCP_PRECIO.slug,
     nombre: 'Plugin Sacs en tu IA · MCP',
-    descripcion: `Conecta tu Sacs a Claude, ChatGPT, Grok y otras IA con un servidor MCP: consultas, reportes y operaciones desde el chat de tu IA. $${MCP_PRECIO.anual.toLocaleString('en-US')} al año, ${IVA_NOTA}.`,
+    descripcion: `Conecta tu Sacs a Claude, ChatGPT, Grok y otras IA con un servidor MCP: consultas, reportes y operaciones desde el chat de tu IA. ${precioMasIva(MCP_PRECIO.anual, 'al año')}.`,
     modalidades: ['anual'],
     precio_mensual: null,
     precio_anual: MCP_PRECIO.anual,
     precio_vitalicio: null,
-    etiqueta: `$${MCP_PRECIO.anual.toLocaleString('en-US')} al año`,
+    etiqueta: precioMasIva(MCP_PRECIO.anual, 'al año'),
   },
 };
 
@@ -232,6 +252,3 @@ export function montoPlugin(slug: string, periodo: 'mensual' | 'anual' | 'vitali
   const v = periodo === 'anual' ? p.precio_anual : periodo === 'mensual' ? p.precio_mensual : p.precio_vitalicio;
   return v ?? null;
 }
-
-/** $5,460 — pesos sin centavos, con comas (lo que se lee en la página). */
-export const pesos = (n: number) => '$' + Math.round(n).toLocaleString('en-US');

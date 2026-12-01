@@ -7,7 +7,7 @@
  * Los PRECIOS salen de src/lib/precios/plugins.ts (AXO_PRECIOS, AXO_EXTRAS): la misma fuente que la cotización del CRM
  * y que src/data/axo-planes.ts. Aquí solo se pintan.
  */
-import { AXO_PRECIOS, AXO_EXTRAS, AXO_DESCUENTO_ANUAL, AXO_USUARIO_EXTRA_MES, precioAxo, conIva, pesos } from '../../lib/precios/plugins';
+import { AXO_PRECIOS, AXO_EXTRAS, AXO_DESCUENTO_ANUAL, AXO_USUARIO_EXTRA_MES, precioAxo, pesos, totalConIva, precioMasIva } from '../../lib/precios/plugins';
 import { axoPlanes } from '../../data/axo-planes';
 
 const pct = Math.round(AXO_DESCUENTO_ANUAL * 100);
@@ -18,7 +18,7 @@ const TARJETA: Record<string, { base?: string; hab: [string, string][]; cap: str
   axo_starter: { hab: [['Analítica', 'Business intelligence y reportes'], ['Importación', 'Migración a cualquier módulo'], ['Memoria', 'Aprende de tu operación con el uso']], cap: 'La capacidad base.' },
   axo_pro: { base: 'Todo Starter, más', hab: [['Ejecución', 'Acciones en cualquier área'], ['Visión', 'Fotos, documentos y video']], cap: 'El doble de capacidad.' },
   axo_super_power: { base: 'Todo Pro, más', hab: [['Automatizaciones', 'Consultor de procesos'], ['Construcción', 'Mejoras a tus módulos'], ['Colaboración', 'Canales ilimitados y WhatsApp'], ['Procedimientos', 'Sugiere y vuelve regla'], ['Capacitación', 'Onboarding con exámenes']], cap: '10 veces la capacidad.', sello: 'El más elegido' },
-  axo_super_power_20x: { base: 'Todo Super Power, más', hab: [['Voz', `Llamadas · ${pesos(AXO_EXTRAS.find((e) => e.id === 'voz')!.precio!)} por llamada completada`]], cap: '20 veces la capacidad.', ano: true },
+  axo_super_power_20x: { base: 'Todo Super Power, más', hab: [['Voz', `Llamadas · ${pesos(AXO_EXTRAS.find((e) => e.id === 'voz')!.precio!)} + IVA por llamada completada`]], cap: '20 veces la capacidad.', ano: true },
   axo_corporativo_50x: { base: 'Todo Super Power 20x, más', hab: [['Centro de control operativo', 'Administra y coordina toda la empresa']], cap: '50 veces la capacidad.', ano: true, sello: 'Corporativos' },
 };
 
@@ -35,7 +35,7 @@ const HABILIDADES: { n: string; d: string; desde: number }[] = [
   { n: 'Capacitación y onboarding', d: 'entrena, examina y avisa cuando está listo', desde: 2 },
   { n: 'Memoria', d: 'aprende de tu operación con el uso', desde: 0 },
   { n: 'Centro de control operativo', d: 'súper habilidad: administra y coordina toda la empresa', desde: 4 },
-  { n: 'Voz', d: `llamadas transcritas y registradas (${pesos(AXO_EXTRAS.find((e) => e.id === 'voz')!.precio!)} por llamada completada)`, desde: 3 },
+  { n: 'Voz', d: `llamadas transcritas y registradas (${precioMasIva(AXO_EXTRAS.find((e) => e.id === 'voz')!.precio!, 'por llamada completada')})`, desde: 3 },
 ];
 const SOLO_ANUAL = ['Implementación incluida', '5 flujos de automatización con orquestador certificado por SACS'];
 const usuariosTxt = (u: number) => (u === 1 ? '1 usuario' : `Hasta ${u} usuarios`);
@@ -60,12 +60,13 @@ const usuariosTxt = (u: number) => (u === 1 ? '1 usuario' : `Hasta ${u} usuarios
               <span class="axp-x">{p.capacidad}</span>
             </div>
             <p class="axp-desc">{p.desc}</p>
-            <p class="axp-precio">{pesos(p.mensual)}<small>/mes + IVA</small></p>
+            <p class="axp-precio">{pesos(p.mensual)}<small>+ IVA al mes</small></p>
+            <p class="axp-ci">{totalConIva(p.mensual)} al mes</p>
             <div class="axp-anual">
               <p class="axp-anual-k">Pago anual</p>
               <p class="axp-anual-v">{pesos(p.anual)} <small>+ IVA</small></p>
-              <p class="axp-anual-d">Total con IVA: {pesos(conIva(p.anual))}</p>
-              <p class="axp-anual-d">Equivale a {pesos(p.equivaleMes)}/mes · <b>ahorras {pesos(p.ahorroAnual)}</b></p>
+              <p class="axp-anual-d">{totalConIva(p.anual)} al año</p>
+              <p class="axp-anual-d">Equivale a {pesos(p.equivaleMes)} + IVA/mes · <b>ahorras {pesos(p.ahorroAnual)} + IVA</b></p>
             </div>
             <p class="axp-usu">{usuariosTxt(p.usuarios)}</p>
             <p class="axp-base">{t.base || 'Habilidades'}</p>
@@ -78,7 +79,7 @@ const usuariosTxt = (u: number) => (u === 1 ? '1 usuario' : `Hasta ${u} usuarios
         );
       })}
     </ul>
-    <p class="axp-nota">Precios en pesos mexicanos, más IVA (16 %). Pago anual: {pct} % de descuento. <b>Usuario extra: {pesos(AXO_USUARIO_EXTRA_MES)} al mes + IVA</b>, en cualquier plan.</p>
+    <p class="axp-nota">Precios en pesos mexicanos, más IVA (16 %). Pago anual: {pct} % de descuento. <b>Usuario extra: {precioMasIva(AXO_USUARIO_EXTRA_MES, 'al mes')}</b>, en cualquier plan.</p>
 
     <!-- Comparativa (pág. 38) -->
     <h3 class="axp-h3">Las habilidades, <em>plan por plan.</em></h3>
@@ -90,7 +91,7 @@ const usuariosTxt = (u: number) => (u === 1 ? '1 usuario' : `Hasta ${u} usuarios
         <tbody>
           <tr><th scope="row">Capacidad</th>{planes.map((p) => <td>{p.capacidad}</td>)}</tr>
           <tr><th scope="row">Usuarios incluidos</th>{planes.map((p) => <td>{p.usuarios === 1 ? '1' : `Hasta ${p.usuarios}`}</td>)}</tr>
-          <tr><th scope="row">Usuario extra</th>{planes.map(() => <td>{pesos(AXO_USUARIO_EXTRA_MES)}/mes</td>)}</tr>
+          <tr><th scope="row">Usuario extra</th>{planes.map(() => <td>{pesos(AXO_USUARIO_EXTRA_MES)} + IVA/mes<span class="axp-tci">{totalConIva(AXO_USUARIO_EXTRA_MES)}</span></td>)}</tr>
           <tr class="axp-grupo"><th scope="rowgroup" colspan={planes.length + 1}>Habilidades de AXO</th></tr>
           {HABILIDADES.map((h) => (
             <tr><th scope="row"><b>{h.n}</b> · {h.d}</th>{planes.map((_, i) => i >= h.desde
@@ -113,16 +114,21 @@ const usuariosTxt = (u: number) => (u === 1 ? '1 usuario' : `Hasta ${u} usuarios
         <h3 class="axp-h3">Paga el año y <em>ahorra&nbsp;{pct}&nbsp;%.</em></h3>
         <div class="axp-scroll" tabindex="0" role="region" aria-label="Precios mensual y anual de AXO">
           <table class="axp-tabla axp-precios">
+            <caption class="axp-cap-t">Precios + IVA · debajo, el total con IVA</caption>
             <thead><tr><th scope="col">Plan</th><th scope="col">Mensual</th><th scope="col">Anual</th><th scope="col">Equivale al mes</th><th scope="col">Ahorro al año</th></tr></thead>
             <tbody>
               {planes.map((p) => (
-                <tr><th scope="row">{p.corto}</th><td>{pesos(p.mensual)}</td><td>{pesos(p.anual)}</td><td>{pesos(p.equivaleMes)}</td><td class="axp-ahorro">{pesos(p.ahorroAnual)}</td></tr>
+                <tr><th scope="row">{p.corto}</th>
+                  <td>{pesos(p.mensual)}<span class="axp-tci">{totalConIva(p.mensual)}</span></td>
+                  <td>{pesos(p.anual)}<span class="axp-tci">{totalConIva(p.anual)}</span></td>
+                  <td>{pesos(p.equivaleMes)}<span class="axp-tci">{totalConIva(p.equivaleMes)}</span></td>
+                  <td class="axp-ahorro">{pesos(p.ahorroAnual)}<span class="axp-tci">{totalConIva(p.ahorroAnual)}</span></td></tr>
               ))}
             </tbody>
           </table>
         </div>
         <p class="axp-inau axp-inau--chica"><b>Precio de inauguración</b><span>Estos precios son por la inauguración de AXO y subirán en las próximas semanas. Si contratas ahora, mantienes este precio en los próximos años.</span></p>
-        <p class="axp-nota">Precios en pesos mexicanos, antes de IVA. Con IVA (16 %): {planes.map((p) => `${p.corto} ${pesos(conIva(p.mensual))}/mes`).join(' · ')}. Usuario extra {pesos(AXO_USUARIO_EXTRA_MES)}/mes ({pesos(conIva(AXO_USUARIO_EXTRA_MES))} con IVA).</p>
+        <p class="axp-nota">Precios en pesos mexicanos <b>+ IVA (16 %)</b>; debajo de cada uno, el total con IVA. Usuario extra: {precioMasIva(AXO_USUARIO_EXTRA_MES, 'al mes')}.</p>
       </div>
 
       <!-- Extras por uso (dueño, 30-nov-2026) -->
@@ -135,7 +141,7 @@ const usuariosTxt = (u: number) => (u === 1 ? '1 usuario' : `Hasta ${u} usuarios
             {AXO_EXTRAS.map((e) => (
               <tr>
                 <th scope="row"><b>{e.concepto}</b><span>{e.detalle}</span></th>
-                <td>{e.precio == null ? <span class="axp-cotiza">Se cotiza</span> : <>{pesos(e.precio)}</>}<small>{e.unidad}{e.precio == null ? '' : ' + IVA'}</small></td>
+                <td>{e.precio == null ? <span class="axp-cotiza">Se cotiza</span> : <>{pesos(e.precio)} <span class="axp-mas">+ IVA</span></>}<small>{e.unidad}</small>{e.precio != null && <small class="axp-eci">{totalConIva(e.precio)}</small>}</td>
               </tr>
             ))}
           </tbody>
@@ -228,6 +234,12 @@ const usuariosTxt = (u: number) => (u === 1 ? '1 usuario' : `Hasta ${u} usuarios
   .axp-extras td { white-space: nowrap; font: 700 20px/1.1 var(--font-display); vertical-align: top; padding-top: 12px; }
   .axp-extras td small { display: block; margin-top: 3px; font: 500 12px/1.2 var(--font-body); color: var(--tenue); }
   .axp-cotiza { font-size: 16px; }
+  .axp-ci { margin: 6px 0 0; font: 600 13px/1.3 var(--font-display); color: var(--tenue); }
+  .axp-tci { display: block; margin-top: 2px; font: 500 11.5px/1.2 var(--font-body); color: var(--tenue); }
+  .axp-ahorro .axp-tci { color: var(--verde); opacity: 0.8; }
+  .axp-mas { font: 600 13px/1 var(--font-body); color: var(--tenue); }
+  .axp-extras td small.axp-eci { color: var(--tinta); font-weight: 600; }
+  .axp-cap-t { caption-side: top; text-align: left; padding-bottom: 8px; font: 600 11px/1.3 var(--font-display); letter-spacing: 0.12em; text-transform: uppercase; color: var(--tenue); }
   .axp-ctas { display: grid; gap: 10px; margin-top: 28px; }
   .axp-ctas p { margin: 0; font: 500 14px/1.45 var(--font-body); color: var(--tenue); }
   .axp-btn { justify-self: start; display: inline-flex; align-items: center; min-height: 50px; padding: 0 26px; background: var(--tinta); color: #fff; font: 700 15px/1 var(--font-display); text-decoration: none; }

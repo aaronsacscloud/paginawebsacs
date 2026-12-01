@@ -3,32 +3,35 @@
  * «Cuánto cuesta» (/plugins/staff) — orden del dueño, 30-nov-2026: «$70 pesos por persona en la empresa; si pagan
  * anual se da un descuento del 35%; el mínimo de usuarios son 10 usuarios… que sea claro». El precio y la cuenta salen
  * de src/lib/precios/plugins.ts (la misma regla de la cotización del CRM); aquí solo se pinta. Sin JS se ve el caso de
- * 10 usuarios completo; con JS, la calculadora mueve los números.
+ * 10 usuarios completo; con JS, la calculadora mueve los números. Todo precio va «+ IVA» con su total con IVA al lado
+ * (dueño, 1-dic-2026), calculado por la misma fuente.
  */
-import { precioStaff, STAFF_PRECIO, DESCUENTO_ANUAL, IVA_NOTA, pesos } from '../../../lib/precios/plugins';
+import { precioStaff, STAFF_PRECIO, DESCUENTO_ANUAL, IVA_NOTA, pesos, pesosExactos, totalConIva } from '../../../lib/precios/plugins';
 
 const MIN = STAFF_PRECIO.minimoUsuarios;
 const c = precioStaff(MIN);
 const pct = Math.round(DESCUENTO_ANUAL * 100);
 const ejemplos = [10, 25, 50].map((u) => precioStaff(u));
 ---
-<section class="pda sprc pd-marfil" id="staff-precio" aria-labelledby="sprc-h"
-  data-unitario={STAFF_PRECIO.porUsuarioMes} data-minimo={MIN} data-descuento={DESCUENTO_ANUAL}>
+<section class="pda sprc pd-marfil" id="staff-precio" aria-labelledby="sprc-h">
   <p class="pd-folio"><span>Precio</span><span>Staff · pesos mexicanos, {IVA_NOTA}</span></p>
   <div class="sprc-grid">
     <div class="sprc-lado">
-      <h2 class="pda-h sprc-h" id="sprc-h">{pesos(STAFF_PRECIO.porUsuarioMes)} por usuario al mes.</h2>
+      <h2 class="pda-h sprc-h" id="sprc-h">{pesos(STAFF_PRECIO.porUsuarioMes)} + IVA por usuario al mes.</h2>
+      <p class="sprc-coniva">{totalConIva(STAFF_PRECIO.porUsuarioMes)} por usuario al mes.</p>
       <ul class="sprc-reglas">
         <li><b>Mínimo {MIN} usuarios.</b> Es la base del cobro: si tu equipo es más chico, se cobran {MIN}.</li>
         <li><b>De ahí, lo que tengas.</b> Pagas por cada persona de tu empresa que use Staff.</li>
         <li><b>Pagando el año, {pct}% menos.</b> Doce meses por adelantado con descuento.</li>
       </ul>
       <table class="sprc-tabla">
-        <caption>Ejemplos, {IVA_NOTA}</caption>
+        <caption>Ejemplos · precio + IVA y, abajo, el total con IVA</caption>
         <thead><tr><th scope="col">Usuarios</th><th scope="col">Mensual</th><th scope="col">Anual</th></tr></thead>
         <tbody>
           {ejemplos.map((e) => (
-            <tr><th scope="row">{e.usuariosCobrados}</th><td>{pesos(e.mensual)}<small>/mes</small></td><td>{pesos(e.anual)}<small>/año</small></td></tr>
+            <tr><th scope="row">{e.usuariosCobrados}</th>
+              <td>{pesos(e.mensual)}<small> + IVA /mes</small><span class="sprc-ci">{totalConIva(e.mensual)}</span></td>
+              <td>{pesos(e.anual)}<small> + IVA /año</small><span class="sprc-ci">{totalConIva(e.anual)}</span></td></tr>
           ))}
         </tbody>
       </table>
@@ -47,16 +50,18 @@ const ejemplos = [10, 25, 50].map((u) => precioStaff(u));
       <div class="sprc-res">
         <div class="sprc-op">
           <p class="sprc-op-k">Pago mensual</p>
-          <p class="sprc-op-v"><span data-mensual>{pesos(c.mensual)}</span><small>/mes</small></p>
-          <p class="sprc-op-d"><span data-cobrados>{c.usuariosCobrados}</span> usuarios × {pesos(STAFF_PRECIO.porUsuarioMes)}</p>
+          <p class="sprc-op-v"><span data-mensual>{pesos(c.mensual)}</span><small>+ IVA al mes</small></p>
+          <p class="sprc-op-ci" data-mensual-iva>{totalConIva(c.mensual)}</p>
+          <p class="sprc-op-d"><span data-cobrados>{c.usuariosCobrados}</span> usuarios × {pesos(STAFF_PRECIO.porUsuarioMes)} + IVA</p>
         </div>
         <div class="sprc-op sprc-op--anual">
           <p class="sprc-op-k">Pago anual <span class="sprc-sello">−{pct}%</span></p>
-          <p class="sprc-op-v"><span data-anual>{pesos(c.anual)}</span><small>/año</small></p>
-          <p class="sprc-op-d">Te sale en <span data-anual-mes>{pesos(c.anual / 12)}</span> al mes · <b>ahorras <span data-ahorro>{pesos(c.ahorroAnual)}</span></b></p>
+          <p class="sprc-op-v"><span data-anual>{pesos(c.anual)}</span><small>+ IVA al año</small></p>
+          <p class="sprc-op-ci" data-anual-iva>{totalConIva(c.anual)}</p>
+          <p class="sprc-op-d">Te sale en <span data-anual-mes>{pesosExactos(c.anual / 12)}</span> + IVA al mes · <b>ahorras <span data-ahorro>{pesos(c.ahorroAnual)}</span> + IVA</b></p>
         </div>
       </div>
-      <p class="sprc-iva">Precios en pesos mexicanos, {IVA_NOTA} (16 %).</p>
+      <p class="sprc-iva">Precios en pesos mexicanos, {IVA_NOTA} (16 %). El total con IVA va debajo de cada precio.</p>
       <div class="sprc-ctas">
         <a class="sprc-btn" href="/contacto" data-evento="plugin_cta_precio">Quiero Staff para mi equipo</a>
         <a class="sprc-link" href="#staff-incluye">Ver todo lo que incluye</a>
@@ -96,6 +101,9 @@ const ejemplos = [10, 25, 50].map((u) => precioStaff(u));
   .sprc-op-v small { margin-left: 4px; font: 600 15px/1 var(--font-body); color: var(--pd-apagado); letter-spacing: 0; }
   .sprc-op-d { margin: 6px 0 0; font: 500 14.5px/1.45 var(--font-body); color: var(--pd-tenue); }
   .sprc-op-d b { color: var(--pd-ok-t); }
+  .sprc-coniva { margin: 14px 0 0; font: 600 17px/1.4 var(--font-display); color: var(--pd-tenue); }
+  .sprc-ci { display: block; margin-top: 2px; font: 500 12.5px/1.2 var(--font-body); color: var(--pd-apagado); }
+  .sprc-op-ci { margin: 4px 0 0; font: 600 14px/1.3 var(--font-display); color: var(--pd-tenue); }
   .sprc-iva { margin: 14px 0 0; font: 500 13px/1.4 var(--font-body); color: var(--pd-apagado); }
   .sprc-ctas { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin-top: 20px; }
   .sprc-btn { display: inline-flex; align-items: center; min-height: 50px; padding: 0 24px; background: var(--pd-boton); color: var(--pd-boton-t); font: 700 15px/1 var(--font-display); text-decoration: none; }
@@ -108,27 +116,23 @@ const ejemplos = [10, 25, 50].map((u) => precioStaff(u));
 </style>
 
 <script>
+  // La cuenta es la de src/lib/precios/plugins.ts (precioStaff y el IVA): la misma de la cotización y de sus pruebas.
+  import { precioStaff, pesos, pesosExactos, totalConIva } from '../../../lib/precios/plugins';
   document.querySelectorAll<HTMLElement>('.sprc').forEach((sec) => {
-    const unit = Number(sec.dataset.unitario) || 70;
-    const min = Number(sec.dataset.minimo) || 10;
-    const desc = Number(sec.dataset.descuento) || 0.35;
     const num = sec.querySelector<HTMLInputElement>('#sprc-u')!;
     const rango = sec.querySelector<HTMLInputElement>('.sprc-rango')!;
     const $ = (k: string) => sec.querySelector<HTMLElement>(`[data-${k}]`)!;
-    const pesos = (n: number) => '$' + Math.round(n).toLocaleString('en-US');
     let medido = false;
-    // La misma cuenta que src/lib/precios/plugins.ts (precioStaff); la prueba de esa regla vive ahí.
     const pinta = (u: number) => {
-      const usuarios = Math.max(0, Math.floor(u || 0));
-      const cobrados = Math.max(min, usuarios);
-      const mensual = cobrados * unit;
-      const anual = Math.round(mensual * 12 * (1 - desc));
-      $('mensual').textContent = pesos(mensual);
-      $('cobrados').textContent = String(cobrados);
-      $('anual').textContent = pesos(anual);
-      $('anual-mes').textContent = pesos(anual / 12);
-      $('ahorro').textContent = pesos(mensual * 12 - anual);
-      $('minimo-aviso').hidden = usuarios >= min;
+      const c = precioStaff(u);
+      $('mensual').textContent = pesos(c.mensual);
+      $('mensual-iva').textContent = totalConIva(c.mensual);
+      $('cobrados').textContent = String(c.usuariosCobrados);
+      $('anual').textContent = pesos(c.anual);
+      $('anual-iva').textContent = totalConIva(c.anual);
+      $('anual-mes').textContent = pesosExactos(c.anual / 12);
+      $('ahorro').textContent = pesos(c.ahorroAnual);
+      $('minimo-aviso').hidden = c.usuarios >= c.usuariosCobrados;
       if (!medido) { medido = true; try { (window as any).sacsPH?.('plugin_calculadora', { plugin: 'staff' }); } catch { /* sin medición */ } }
     };
     num.addEventListener('input', () => { rango.value = num.value; pinta(Number(num.value)); });

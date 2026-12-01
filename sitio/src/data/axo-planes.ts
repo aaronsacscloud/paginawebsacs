@@ -10,7 +10,7 @@
 // Precios en pesos, más IVA. Precio de inauguración. Los PRECIOS no viven aquí: salen de
 // src/lib/precios/plugins.ts (fuente única de precios de plugins y de AXO, 30-nov-2026).
 import type { Plan, PlanPrice } from './plans';
-import { precioAxo, AXO_USUARIO_EXTRA_MES, AXO_EXTRAS, pesos } from '../lib/precios/plugins';
+import { precioAxo, AXO_USUARIO_EXTRA_MES, AXO_EXTRAS, precioMasIva } from '../lib/precios/plugins';
 
 /** Solo se vende en pesos: el resto de monedas va en cero. */
 const mxn = (n: number): PlanPrice => ({ mxn: n, usd: 0, eur: 0, brl: 0, cop: 0, ars: 0, clp: 0, pen: 0, gbp: 0 });
@@ -21,7 +21,7 @@ function precios(id: string) {
   const p = precioAxo(id)!;
   return { monthly: mxn(p.mensual), annual: mxn(p.equivaleMes), annualTotal: mxn(p.anual) };
 }
-const EXTRA = `Usuario extra: ${pesos(AXO_USUARIO_EXTRA_MES)} al mes + IVA`;
+const EXTRA = `Usuario extra: ${precioMasIva(AXO_USUARIO_EXTRA_MES, 'al mes')}`;
 
 const PAGANDO_EL_ANO = { category: 'Pagando el año', items: ['Implementación incluida', '5 flujos de automatización con un orquestador certificado por SACS'] };
 
@@ -128,7 +128,7 @@ export const axoPlanes: Plan[] = [
       { category: 'Voz', items: [
         'Llamadas de cobranza, confirmaciones y seguimiento',
         'Cada llamada transcrita y registrada en SACS',
-        `Se cobra por llamada completada: ${pesos(AXO_EXTRAS.find((e) => e.id === 'voz')!.precio!)} + IVA`,
+        `Se cobra por llamada completada: ${precioMasIva(AXO_EXTRAS.find((e) => e.id === 'voz')!.precio!)}`,
       ] },
       PAGANDO_EL_ANO,
     ],

@@ -74,7 +74,7 @@ import { casosCarrusel } from '../data/casos-carrusel';
 import PlanesEnterprise from '../components/planes/PlanesEnterprise.astro';
 
 // Plugins del carrusel (fotos de la misma serie que usan las páginas de cada plugin). Precios: src/lib/precios/plugins.ts.
-import { STAFF_PRECIO, pesos } from '../lib/precios/plugins';
+import { STAFF_PRECIO, precioMasIva } from '../lib/precios/plugins';
 const plugins = [
   // 18-oct-2026 (dueño): Planeación de demanda también va como plugin, la primera del carrusel.
   { href: '/planeacion-de-demanda', kicker: 'Planeación', name: 'Planeación de demanda',
@@ -89,7 +89,7 @@ const plugins = [
   { href: '/contacto', kicker: 'Equipo', name: 'Nómina', plan: 'Desde el plan Controla',
     desc: 'Nómina completa con IMSS, ISR y recibos timbrados, ligada a la asistencia y a las comisiones de cada venta.',
     img: '/images/plugins/staff/kiosco-1536.webp', alt: 'Vendedor checando su entrada en el kiosco de la tienda', pos: 'center 35%' },
-  { href: '/plugins/staff', kicker: 'Equipo', name: 'Staff', plan: `${pesos(STAFF_PRECIO.porUsuarioMes)} por usuario al mes · mínimo ${STAFF_PRECIO.minimoUsuarios}`,
+  { href: '/plugins/staff', kicker: 'Equipo', name: 'Staff', plan: `${precioMasIva(STAFF_PRECIO.porUsuarioMes, 'por usuario al mes')} · mínimo ${STAFF_PRECIO.minimoUsuarios}`,
     desc: 'Turnos y horarios por sucursal, cambios de turno desde el punto de venta y control de asistencia.',
     img: '/images/plugins/staff/equipo-1280.webp', alt: 'Equipo de una boutique organizando el turno', pos: 'center 40%' },
   { href: '/contacto', kicker: 'Clientes', name: 'Marketing Suite',
