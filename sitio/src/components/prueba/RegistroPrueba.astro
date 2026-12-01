@@ -158,6 +158,11 @@ const giroInicial = giros.some((g) => g.valor === giroUrl) ? giroUrl : '';
             <label for="pg-correo">Correo</label>
             <input id="pg-correo" name="correo" type="email" autocomplete="email" placeholder="tu@negocio.com" maxlength="120" required />
           </div>
+          <!-- SOP-158532 · Guía de 7 días con AXO: consentimiento para ligar este WhatsApp a AXO (marcada por omisión). -->
+          <label class="pg-consiente" for="pg-axo-whatsapp">
+            <input id="pg-axo-whatsapp" name="axo_whatsapp" type="checkbox" checked />
+            <span><b>Quiero que AXO me guíe por WhatsApp</b><small>AXO de Sacs te escribe cada día con un tema para dejar lista tu cuenta. Puedes dejarlo cuando quieras.</small></span>
+          </label>
           <!-- Trampa para bots: una persona no la ve ni la llena. -->
           <div class="pg-trampa" aria-hidden="true">
             <label for="pg-empresa-web">No llenar</label>
@@ -314,6 +319,11 @@ const giroInicial = giros.some((g) => g.valor === giroUrl) ? giroUrl : '';
 .pg-tel { display: flex; align-items: center; padding: 0; }
 .pg-tel select { width: auto; flex: none; border: none; border-radius: 0; background: transparent; font: inherit; font-size: 0.9rem; font-weight: 600; color: var(--color-text-secondary); padding: 12px 6px 12px 12px; border-right: 1px solid var(--color-border); outline: none; -webkit-appearance: none; appearance: none; cursor: pointer; }
 .pg-tel input { border: none !important; box-shadow: none !important; flex: 1; min-width: 0; padding: 12px 14px; }
+
+.pg-consiente { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; font-size: 0.875rem; color: var(--color-text-primary); line-height: 1.4; }
+.pg-consiente input { width: 18px; height: 18px; margin: 1px 0 0; flex: none; accent-color: var(--color-primary-texto); cursor: pointer; }
+.pg-consiente span { display: flex; flex-direction: column; gap: 2px; }
+.pg-consiente small { font-size: 0.78rem; color: var(--color-text-secondary); }
 
 .pg-trampa { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
 
@@ -536,6 +546,7 @@ const giroInicial = giros.some((g) => g.valor === giroUrl) ? giroUrl : '';
       nombre: v('pg-nombre'), negocio: v('pg-negocio'), giro: v('pg-giro'),
       whatsapp: lada + num, whatsappLegible: `${lada} ${num.replace(/(\d{2})(\d{4})(\d{4})/, '$1 $2 $3')}`,
       correo: v('pg-correo').toLowerCase(), empresa_web: v('pg-empresa-web'), num, lada,
+      axo_whatsapp: ($('pg-axo-whatsapp') as HTMLInputElement).checked,
     };
   }
 
@@ -569,7 +580,7 @@ const giroInicial = giros.some((g) => g.valor === giroUrl) ? giroUrl : '';
     const r = await api({
       accion: 'codigo',
       nombre: datos.nombre, negocio: datos.negocio, giro: datos.giro, whatsapp: datos.whatsapp, correo: datos.correo,
-      empresa_web: datos.empresa_web, huella: huella(), origen: origen(),
+      empresa_web: datos.empresa_web, huella: huella(), origen: origen(), axo_whatsapp: datos.axo_whatsapp,
       tiempo_llenado_ms: inicioLlenado ? Date.now() - inicioLlenado : 0,
     });
     return r;

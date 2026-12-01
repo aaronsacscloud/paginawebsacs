@@ -10,7 +10,8 @@
  *   POST ${SACS5_REGISTRO_URL}
  *   headers: x-registro-secret, x-visitante-ip (OBLIGATORIA), x-visitante-ua
  *   Contrato completo: sacs5 docs/prueba-gratis/contrato-registro.md (rama nube/prueba-gratis-lote1).
- *   {accion:'codigo', …, canal_codigo:'pagina'}
+ *   {accion:'codigo', …, canal_codigo:'pagina', axo_whatsapp:true|false}  (axo_whatsapp: casilla «Quiero que AXO me guíe por
+ *     WhatsApp»; solo con true sacs5 liga ese WhatsApp a la cuenta en el número de AXO — guía de 7 días, SOP-158532)
  *     → {ok:true, verificacion_id, vence_en, correo_enviado, codigo}  (codigo = el de WhatsApp;
  *       el del CORREO lo manda sacs5 y nunca sale) | {ok:false, motivo:'datos'|'limite'|'ya_tuvo_prueba'|'revision'}
  *     Reenviar = volver a llamar 'codigo' con el mismo WhatsApp y correo (máx. 5).
@@ -386,5 +387,13 @@ export function normalizarEstado(j: any) {
 }
 
 // ── Utilidades de datos ───────────────────────────────────────────────────
+/** SOP-158532 · Guía de 7 días con AXO: el consentimiento de la casilla. Solo `true` (o 'true'/'1'/'on' de un formulario) es «sí»;
+ *  ausente o cualquier otra cosa es «no» (sacs5 no liga el WhatsApp sin consentimiento explícito). */
+export function consentimientoAxo(v: unknown): boolean {
+  if (v === true) return true;
+  if (typeof v === 'string') return ['true', '1', 'on'].includes(v.trim().toLowerCase());
+  return false;
+}
+
 export const limpio = (v: unknown, max = 120) => String(v ?? '').replace(/[\u0000-\u001f\u007f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
 export const correoValido = (c: string) => /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(c) && c.length <= 120;

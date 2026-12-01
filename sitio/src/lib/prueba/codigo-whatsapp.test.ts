@@ -4,7 +4,7 @@
  *
  * Correr:  SACS5_REGISTRO_URL=simulado node --experimental-strip-types src/lib/prueba/codigo-whatsapp.test.ts
  */
-import { cifrarCodigo, descifrarCodigo, firmarFicha, leerFicha, llamarSacs5, SIM_TOKEN_CONFIRMAR } from './registro.ts';
+import { cifrarCodigo, consentimientoAxo, descifrarCodigo, firmarFicha, leerFicha, llamarSacs5, SIM_TOKEN_CONFIRMAR } from './registro.ts';
 
 let ok = 0; const fallas: string[] = [];
 const es = (a: unknown, e: unknown, q: string) => {
@@ -45,6 +45,10 @@ const malo = await llamarSacs5({ accion: 'confirmar_correo', verificacion_id: wa
 es(malo.motivo, 'enlace_invalido', 'token malo');
 const cuenta = await llamarSacs5({ accion: 'cuenta', tenant_slug: 'porconfirmarana' }, ctx);
 es(cuenta.motivo, 'correo_sin_confirmar', 'contratar sin confirmar');
+
+// ── SOP-158532 · casilla «Quiero que AXO me guíe por WhatsApp»: solo un sí explícito liga el WhatsApp ──
+es([true, 'true', 'on', '1'].map(consentimientoAxo), [true, true, true, true], 'consentimiento: sí');
+es([false, undefined, null, '', 'false', 0, 1, 'si', {}].map(consentimientoAxo), [false, false, false, false, false, false, false, false, false], 'consentimiento: ausente u otro valor es no');
 
 if (fallas.length) { console.error(`✗ ${fallas.length} fallas\n  ` + fallas.join('\n  ')); process.exit(1); }
 console.log(`✓ codigo-whatsapp: ${ok} comprobaciones`);

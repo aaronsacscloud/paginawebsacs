@@ -1,7 +1,7 @@
 // PRUEBA GRATIS AUTOMÁTICA · API pública del formulario /prueba-gratis.
 //
 //   POST /api/prueba/registro   (sin sesión; JSON)
-//   {accion:'codigo', nombre, negocio, giro, whatsapp, correo, huella, origen, tiempo_llenado_ms}
+//   {accion:'codigo', nombre, negocio, giro, whatsapp, correo, huella, origen, tiempo_llenado_ms, axo_whatsapp}
 //     → {ok:true, ficha, correo_enviado, whatsapp_disponible, whatsapp_enviado, vence_en} | {ok:false, motivo, mensaje, campo?}
 //     (también es el REENVÍO: mismos WhatsApp y correo → misma solicitud, máx. 5). El código va al CORREO; el de WhatsApp
 //     queda CIFRADO en la ficha y sale solo si la persona toca «Mejor mándamelo por WhatsApp» (o si el correo no salió).
@@ -29,7 +29,7 @@
 import type { APIRoute } from 'astro';
 import {
   config, ipDe, ubicacionDe, limiteLocal, llamarSacs5, firmarFicha, leerFicha, generarPassword,
-  normalizarEstado, limpio, correoValido, verificacionValida, datosSimulados, cifrarCodigo, descifrarCodigo,
+  normalizarEstado, limpio, correoValido, consentimientoAxo, verificacionValida, datosSimulados, cifrarCodigo, descifrarCodigo,
   type Ctx, type Ficha,
 } from '../../../lib/prueba/registro';
 import { telefonoWhatsApp } from '../../../lib/telefono';
@@ -202,10 +202,13 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
       utm_campaign: limpio(o.utm_campaign, 150) || null, ...(ref ? { ref } : {}),
     };
     const tiempo = Math.max(0, Math.min(Number(b.tiempo_llenado_ms) || 0, 3_600_000));
+    // SOP-158532 · Guía de 7 días con AXO: la casilla «Quiero que AXO me guíe por WhatsApp» (marcada por omisión). Solo con
+    // `true` sacs5 liga este WhatsApp a la cuenta en el número de AXO; cualquier otro valor cuenta como «no».
+    const axoWhatsapp = consentimientoAxo(b.axo_whatsapp);
 
     const r = await llamarSacs5({
       accion: 'codigo', nombre, negocio, giro, whatsapp, correo, huella, origen,
-      tiempo_llenado_ms: tiempo, canal_codigo: 'pagina',
+      tiempo_llenado_ms: tiempo, canal_codigo: 'pagina', axo_whatsapp: axoWhatsapp,
     }, ctx);
 
     const datos = {
