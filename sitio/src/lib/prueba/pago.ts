@@ -218,6 +218,54 @@ export function mensajeRechazo(detalle: string): string {
   return 'El banco no aprobó el pago. Prueba con otra tarjeta.';
 }
 
+/** Lo que Mercado Pago dice de un pago, en la forma que entiende el modal (mismo criterio para el cobro y el repetido). */
+export function resultadoDePago(pago: any, monto: number): ResultadoCobro {
+  const estado = String(pago?.status || '');
+  const id = String(pago?.id || '');
+  if (estado === 'approved') return { ok: true, estado: 'aprobado', pagoId: id, monto, simulado: false };
+  if (estado === 'in_process' || estado === 'pending' || estado === 'authorized') {
+    return { ok: true, estado: 'en_proceso', pagoId: id, monto, simulado: false };
+  }
+  return { ok: false, estado: 'rechazado', mensaje: mensajeRechazo(pago?.status_detail), detalle: String(pago?.status_detail || estado) };
+}
+
+// Intentos ya resueltos en esta instancia, por cuenta+plan+ciclo+clave (el reintento más común llega a la misma).
+const intentos = new Map<string, ResultadoCobro>();
+const llaveIntento = (ref: string, clave: string) => `${ref}#${clave}`;
+function recuerdaIntento(ref: string, clave: string, r: ResultadoCobro) {
+  if (r.ok || r.estado === 'rechazado') intentos.set(llaveIntento(ref, clave), r);
+  if (intentos.size > 2000) intentos.delete(intentos.keys().next().value as string);
+}
+
+/**
+ * REINTENTO CON LA MISMA CLAVE (veredicto de la Nube, #10411): si el puente tardó o falló DESPUÉS de que Mercado Pago
+ * cobró, el modal reintenta con la misma clave. Antes de cobrar otra vez se busca ese intento: primero en esta instancia
+ * y luego en Mercado Pago (pagos de esta cuenta, plan y ciclo — external_reference — con `metadata.clave` igual). Si
+ * existe, se devuelve su resultado y NO se cobra. Si la búsqueda falla, se cobra con la misma X-Idempotency-Key (Mercado
+ * Pago devuelve el mismo pago). null = no hay intento previo con esa clave.
+ */
+export async function intentoPrevio(o: { slug: string; plan: Plan; ciclo: Ciclo; clave: string }): Promise<ResultadoCobro | null> {
+  const ref = referenciaPrueba(o.slug, o.plan.id, o.ciclo);
+  const guardado = intentos.get(llaveIntento(ref, o.clave));
+  if (guardado) return guardado;
+  if (pagoSimulado()) return null;
+  try {
+    const { conexionActiva, mpFetch } = await import('../pagos/mercadopago');
+    const cx = await conexionActiva();
+    if (!cx) return null;
+    const r = await mpFetch(
+      `/v1/payments/search?external_reference=${encodeURIComponent(ref)}&sort=date_created&criteria=desc&limit=50`, {}, cx);
+    const pago = (Array.isArray(r?.results) ? r.results : []).find((p: any) => p?.metadata?.clave === o.clave);
+    if (!pago) return null;
+    const res = resultadoDePago(pago, Number(pago.transaction_amount) || precio(o.plan, o.ciclo));
+    recuerdaIntento(ref, o.clave, res);
+    return res;
+  } catch (e: any) {
+    console.error('[prueba-puente] no se pudo buscar el intento previo:', e?.message || e);
+    return null;
+  }
+}
+
 /**
  * Cobra con la tarjeta tokenizada por el Brick. NO convierte la cuenta: eso lo hace el webhook al recibir el aviso del
  * pago aprobado (mismo camino ya revisado). En modo simulado no hay webhook, así que se corre aquí `procesarPagoPrueba`
@@ -237,7 +285,9 @@ export async function cobrarTarjetaPrueba(o: { slug: string; plan: Plan; ciclo: 
     const res = await procesarPagoPrueba({ slug: o.slug, plan: o.plan.id, ciclo: o.ciclo },
       { id, monto, moneda: 'MXN', metodo: 'simulado', fecha: new Date().toISOString(), email: o.tarjeta.payer_email });
     if (!res.ok) return { ok: false, estado: 'error', mensaje: 'No pudimos activar tu cuenta. Escríbele a Fernanda.', detalle: res.error };
-    return { ok: true, estado: 'aprobado', pagoId: id, monto, simulado: true };
+    const aprobado: ResultadoCobro = { ok: true, estado: 'aprobado', pagoId: id, monto, simulado: true };
+    recuerdaIntento(ref, o.clave, aprobado);
+    return aprobado;
   }
 
   const { conexionActiva, mpFetch } = await import('../pagos/mercadopago');
@@ -262,20 +312,17 @@ export async function cobrarTarjetaPrueba(o: { slug: string; plan: Plan; ciclo: 
         external_reference: ref,
         notification_url: ORIGEN() + '/api/revenue/mercadopago-webhook',
         statement_descriptor: 'SACSCLOUD',
-        metadata: { prueba_slug: o.slug, plan: o.plan.id, ciclo: o.ciclo, origen: 'sacs5-modal' },
+        // `clave`: con ella `intentoPrevio` encuentra este cobro si el modal reintenta tras una falla del puente.
+        metadata: { prueba_slug: o.slug, plan: o.plan.id, ciclo: o.ciclo, origen: 'sacs5-modal', clave: o.clave },
       }),
     }, cx);
   } catch (e: any) {
     console.error('[prueba-puente] Mercado Pago no creó el pago:', e?.message || e);
     return { ok: false, estado: 'error', mensaje: 'No pudimos procesar el pago. Revisa los datos o intenta con otra tarjeta.' };
   }
-  const estado = String(pago?.status || '');
-  const id = String(pago?.id || '');
-  if (estado === 'approved') return { ok: true, estado: 'aprobado', pagoId: id, monto, simulado: false };
-  if (estado === 'in_process' || estado === 'pending' || estado === 'authorized') {
-    return { ok: true, estado: 'en_proceso', pagoId: id, monto, simulado: false };
-  }
-  return { ok: false, estado: 'rechazado', mensaje: mensajeRechazo(pago?.status_detail), detalle: String(pago?.status_detail || estado) };
+  const res = resultadoDePago(pago, monto);
+  recuerdaIntento(ref, o.clave, res);
+  return res;
 }
 
 export type PagoAprobado = {

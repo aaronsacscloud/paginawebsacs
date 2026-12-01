@@ -13,7 +13,7 @@
 import type { APIRoute } from 'astro';
 import crypto from 'node:crypto';
 import {
-  CICLOS, cobrarTarjetaPrueba, cuentaPrueba, pagoSimulado, planDe, planesParaSacs5, publicKeyPrueba, SLUG_CUENTA,
+  CICLOS, cobrarTarjetaPrueba, cuentaPrueba, intentoPrevio, pagoSimulado, planDe, planesParaSacs5, publicKeyPrueba, SLUG_CUENTA,
   type Ciclo,
 } from '../../../lib/prueba/pago';
 import { limiteLocal } from '../../../lib/prueba/registro';
@@ -79,6 +79,11 @@ export const POST: APIRoute = async ({ request }) => {
   if (limiteLocal(slug, 'puente-pagar')) {
     return json({ ok: false, estado: 'error', mensaje: 'Demasiados intentos. Espera un momento.' }, 429);
   }
+
+  // Reintento con la MISMA clave (el puente tardó o falló después de cobrar): se devuelve lo que ya pasó con ese intento,
+  // nunca un segundo cobro. Va antes de «ya contratada»: si el webhook ya la convirtió, el modal debe ver «aprobado».
+  const previo = await intentoPrevio({ slug, plan, ciclo, clave });
+  if (previo) return json({ ...previo, repetido: true }, 200);
 
   const cuenta = await cuentaPrueba(slug);
   if (!cuenta.ok) return json({ ok: false, estado: 'error', mensaje: 'No encontramos tu cuenta. Escríbele a Fernanda.' }, 404);

@@ -55,6 +55,17 @@ es([A.status, A.j.ok, A.j.estado, A.j.monto, A.j.simulado], [200, true, 'aprobad
   'pago simulado aprobado con el monto del servidor (el monto del cuerpo se ignora)');
 const R = await llama({ accion: 'pagar', prueba: 'modasur', plan: plan.id, ciclo: 'anual', clave: clave(), tarjeta: { ...tarjeta, token: 'simulado-rechazo' } });
 es([R.status, R.j.ok, R.j.estado], [200, false, 'rechazado'], 'tarjeta rechazada');
+// Reintento con la MISMA clave (veredicto #10411): devuelve el mismo pago, no cobra otra vez, aunque la cuenta ya esté
+// convertida por ese mismo cobro.
+const claveA = clave();
+const A1 = await llama({ accion: 'pagar', prueba: 'repite', plan: plan.id, ciclo: 'mensual', clave: claveA, tarjeta });
+const A2 = await llama({ accion: 'pagar', prueba: 'repite', plan: plan.id, ciclo: 'mensual', clave: claveA, tarjeta: { ...tarjeta, token: 'tok-otro' } });
+es([A2.status, A2.j.ok, A2.j.estado, A2.j.pagoId, A2.j.repetido], [200, true, 'aprobado', A1.j.pagoId, true],
+  'misma clave: el mismo pago, sin cobrar otra vez');
+es((await llama({ accion: 'pagar', prueba: 'repite', plan: plan.id, ciclo: 'mensual', clave: clave(), tarjeta })).status, 409,
+  'otra clave con la cuenta ya contratada: 409 (no cobra)');
+es((await llama({ accion: 'pagar', prueba: 'repite', plan: plan.id, ciclo: 'anual', clave: claveA, tarjeta })).status, 409,
+  'la misma clave con otro ciclo no reusa el pago de otro cobro');
 es((await llama({ accion: 'pagar', prueba: 'botasnorte', plan: 'inventado', ciclo: 'mensual', clave: clave(), tarjeta })).status, 400, 'plan inexistente: 400');
 es((await llama({ accion: 'pagar', prueba: 'botasnorte', plan: plan.id, ciclo: 'semanal', clave: clave(), tarjeta })).status, 400, 'ciclo inválido: 400');
 es((await llama({ accion: 'pagar', prueba: 'botasnorte', plan: plan.id, ciclo: 'mensual', clave: 'x', tarjeta })).status, 400, 'sin clave de intento: 400');
