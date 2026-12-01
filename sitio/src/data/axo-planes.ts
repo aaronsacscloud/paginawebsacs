@@ -7,13 +7,22 @@
 //
 // Cada plan hereda las habilidades del de abajo (`inheritsFrom`), como en la presentación:
 // Starter → Pro → Super Power → Super Power 20x → Corporativo 50x.
-// Precios en pesos, más IVA. Precio de inauguración.
+// Precios en pesos, más IVA. Precio de inauguración. Los PRECIOS no viven aquí: salen de
+// src/lib/precios/plugins.ts (fuente única de precios de plugins y de AXO, 30-nov-2026).
 import type { Plan, PlanPrice } from './plans';
+import { precioAxo, AXO_USUARIO_EXTRA_MES, AXO_EXTRAS, pesos } from '../lib/precios/plugins';
 
 /** Solo se vende en pesos: el resto de monedas va en cero. */
 const mxn = (n: number): PlanPrice => ({ mxn: n, usd: 0, eur: 0, brl: 0, cop: 0, ars: 0, clp: 0, pen: 0, gbp: 0 });
 
 const CTA = { label: 'Habla con tu asesor', href: '/contacto', variant: 'secondary' as const };
+/** Mensual, anual y equivalente al mes de un plan de AXO, de la fuente única. */
+function precios(id: string) {
+  const p = precioAxo(id)!;
+  return { monthly: mxn(p.mensual), annual: mxn(p.equivaleMes), annualTotal: mxn(p.anual) };
+}
+const EXTRA = `Usuario extra: ${pesos(AXO_USUARIO_EXTRA_MES)} al mes + IVA`;
+
 const PAGANDO_EL_ANO = { category: 'Pagando el año', items: ['Implementación incluida', '5 flujos de automatización con un orquestador certificado por SACS'] };
 
 export const axoPlanes: Plan[] = [
@@ -21,7 +30,7 @@ export const axoPlanes: Plan[] = [
     id: 'axo_starter',
     name: 'AXO Starter',
     description: 'Para empresas que apenas empiezan a usar la IA. Entiende tu negocio.',
-    monthly: mxn(1500), annual: mxn(1200), annualTotal: mxn(14400),
+    ...precios('axo_starter'),
     highlighted: false, cta: CTA,
     features: [
       { category: 'Analítica', items: [
@@ -43,13 +52,13 @@ export const axoPlanes: Plan[] = [
         'Cada mes automatiza más',
       ] },
     ],
-    services: ['1 usuario', 'Capacidad 1x', 'Usuario extra: $1,500 al mes + IVA'],
+    services: ['1 usuario', 'Capacidad 1x', EXTRA],
   },
   {
     id: 'axo_pro',
     name: 'AXO Pro',
     description: 'Para equipos que quieren que AXO también ejecute. Hace el trabajo.',
-    monthly: mxn(3000), annual: mxn(2400), annualTotal: mxn(28800),
+    ...precios('axo_pro'),
     highlighted: false, inheritsFrom: 'AXO Starter', cta: CTA,
     features: [
       { category: 'Ejecución', items: [
@@ -65,13 +74,13 @@ export const axoPlanes: Plan[] = [
         'Tickets y comprobantes: los convierte en gastos o pagos',
       ] },
     ],
-    services: ['Hasta 3 usuarios', 'Capacidad 2x', 'Usuario extra: $1,500 al mes + IVA'],
+    services: ['Hasta 3 usuarios', 'Capacidad 2x', EXTRA],
   },
   {
     id: 'axo_super_power',
     name: 'AXO Super Power',
     description: 'Para automatizar tu operación de punta a punta. Automatiza y mejora.',
-    monthly: mxn(10500), annual: mxn(8400), annualTotal: mxn(100800),
+    ...precios('axo_super_power'),
     badge: 'El más elegido', highlighted: true, inheritsFrom: 'AXO Pro', cta: CTA,
     features: [
       { category: 'Automatizaciones', items: [
@@ -107,29 +116,29 @@ export const axoPlanes: Plan[] = [
         'Avisa al encargado cuando la persona está lista para operar',
       ] },
     ],
-    services: ['Hasta 5 usuarios', 'Capacidad 10x', 'Usuario extra: $1,500 al mes + IVA'],
+    services: ['Hasta 5 usuarios', 'Capacidad 10x', EXTRA],
   },
   {
     id: 'axo_super_power_20x',
     name: 'AXO Super Power 20x',
     description: 'Todo Super Power, para operaciones intensivas. Opera a escala.',
-    monthly: mxn(19000), annual: mxn(15200), annualTotal: mxn(182400),
+    ...precios('axo_super_power_20x'),
     highlighted: false, inheritsFrom: 'AXO Super Power', cta: CTA,
     features: [
       { category: 'Voz', items: [
         'Llamadas de cobranza, confirmaciones y seguimiento',
         'Cada llamada transcrita y registrada en SACS',
-        'Se cobra por llamada completada',
+        `Se cobra por llamada completada: ${pesos(AXO_EXTRAS.find((e) => e.id === 'voz')!.precio!)} + IVA`,
       ] },
       PAGANDO_EL_ANO,
     ],
-    services: ['Hasta 5 usuarios', 'Capacidad 20x', 'Usuario extra: $1,500 al mes + IVA'],
+    services: ['Hasta 5 usuarios', 'Capacidad 20x', EXTRA],
   },
   {
     id: 'axo_corporativo_50x',
     name: 'AXO Corporativo 50x',
     description: 'AXO administra toda tu empresa y es tu centro de control operativo.',
-    monthly: mxn(46000), annual: mxn(36800), annualTotal: mxn(441600),
+    ...precios('axo_corporativo_50x'),
     highlighted: false, inheritsFrom: 'AXO Super Power 20x', cta: CTA,
     features: [
       { category: 'Centro de control operativo', items: [
@@ -140,7 +149,7 @@ export const axoPlanes: Plan[] = [
       ] },
       // «Pagando el año» lo hereda de Super Power 20x.
     ],
-    services: ['Hasta 15 usuarios', 'Capacidad 50x', 'Usuario extra: $1,500 al mes + IVA'],
+    services: ['Hasta 15 usuarios', 'Capacidad 50x', EXTRA],
   },
 ];
 

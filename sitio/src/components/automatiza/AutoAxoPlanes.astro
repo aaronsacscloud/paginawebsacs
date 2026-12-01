@@ -1,0 +1,247 @@
+---
+/**
+ * Planes de AXO hasta abajo de /producto/axo-copiloto-ia (orden del dueño, 30-nov-2026: «pon hasta abajo los planes de
+ * AXO que tenemos dentro de SACS, claros y con su tabla profesional»). Fuente: la presentación «AXO · Planes y
+ * habilidades», págs. 38 (comparativa), 39 (tarjetas) y 40 (precios), y los extras por uso que dio el dueño.
+ *
+ * Los PRECIOS salen de src/lib/precios/plugins.ts (AXO_PRECIOS, AXO_EXTRAS): la misma fuente que la cotización del CRM
+ * y que src/data/axo-planes.ts. Aquí solo se pintan.
+ */
+import { AXO_PRECIOS, AXO_EXTRAS, AXO_DESCUENTO_ANUAL, AXO_USUARIO_EXTRA_MES, precioAxo, conIva, pesos } from '../../lib/precios/plugins';
+import { axoPlanes } from '../../data/axo-planes';
+
+const pct = Math.round(AXO_DESCUENTO_ANUAL * 100);
+const planes = AXO_PRECIOS.map((p) => ({ ...precioAxo(p.id)!, desc: axoPlanes.find((a) => a.id === p.id)?.description || '' }));
+
+// Tarjetas (pág. 39): lo que cada plan le AGREGA al de abajo.
+const TARJETA: Record<string, { base?: string; hab: [string, string][]; cap: string; ano?: boolean; sello?: string }> = {
+  axo_starter: { hab: [['Analítica', 'Business intelligence y reportes'], ['Importación', 'Migración a cualquier módulo'], ['Memoria', 'Aprende de tu operación con el uso']], cap: 'La capacidad base.' },
+  axo_pro: { base: 'Todo Starter, más', hab: [['Ejecución', 'Acciones en cualquier área'], ['Visión', 'Fotos, documentos y video']], cap: 'El doble de capacidad.' },
+  axo_super_power: { base: 'Todo Pro, más', hab: [['Automatizaciones', 'Consultor de procesos'], ['Construcción', 'Mejoras a tus módulos'], ['Colaboración', 'Canales ilimitados y WhatsApp'], ['Procedimientos', 'Sugiere y vuelve regla'], ['Capacitación', 'Onboarding con exámenes']], cap: '10 veces la capacidad.', sello: 'El más elegido' },
+  axo_super_power_20x: { base: 'Todo Super Power, más', hab: [['Voz', `Llamadas · ${pesos(AXO_EXTRAS.find((e) => e.id === 'voz')!.precio!)} por llamada completada`]], cap: '20 veces la capacidad.', ano: true },
+  axo_corporativo_50x: { base: 'Todo Super Power 20x, más', hab: [['Centro de control operativo', 'Administra y coordina toda la empresa']], cap: '50 veces la capacidad.', ano: true, sello: 'Corporativos' },
+};
+
+// Comparativa (pág. 38): desde qué plan (índice en AXO_PRECIOS) trae cada habilidad.
+const HABILIDADES: { n: string; d: string; desde: number }[] = [
+  { n: 'Analítica', d: 'business intelligence, reportes y datos externos', desde: 0 },
+  { n: 'Importación', d: 'carga y migración en cualquier módulo', desde: 0 },
+  { n: 'Ejecución', d: 'acciones en cualquier área de SACS', desde: 1 },
+  { n: 'Visión', d: 'lee fotos, documentos y video', desde: 1 },
+  { n: 'Automatizaciones', d: 'consultor de procesos y tareas programadas', desde: 2 },
+  { n: 'Construcción', d: 'campos, filtros, reportes y tableros en tus módulos', desde: 2 },
+  { n: 'Colaboración', d: 'canales ilimitados y AXO en WhatsApp', desde: 2 },
+  { n: 'Procedimientos empresariales', d: 'AXO los sugiere, tu orquestador los vuelve regla', desde: 2 },
+  { n: 'Capacitación y onboarding', d: 'entrena, examina y avisa cuando está listo', desde: 2 },
+  { n: 'Memoria', d: 'aprende de tu operación con el uso', desde: 0 },
+  { n: 'Centro de control operativo', d: 'súper habilidad: administra y coordina toda la empresa', desde: 4 },
+  { n: 'Voz', d: `llamadas transcritas y registradas (${pesos(AXO_EXTRAS.find((e) => e.id === 'voz')!.precio!)} por llamada completada)`, desde: 3 },
+];
+const SOLO_ANUAL = ['Implementación incluida', '5 flujos de automatización con orquestador certificado por SACS'];
+const usuariosTxt = (u: number) => (u === 1 ? '1 usuario' : `Hasta ${u} usuarios`);
+---
+<section class="axp" id="planes-axo" aria-labelledby="axp-h">
+  <div class="axp-in">
+    <p class="axp-folio"><span>Planes de AXO</span><span>Pesos mexicanos · más IVA</span></p>
+    <div class="axp-cab">
+      <h2 class="axp-h" id="axp-h">Elige qué habilidades <em>le das.</em></h2>
+      <p class="axp-inau"><b>Inauguración</b><span>Precios especiales de lanzamiento. Si contratas ahora, conservas este precio en los próximos años.</span></p>
+    </div>
+
+    <!-- Tarjetas (pág. 39) -->
+    <ul class="axp-cards">
+      {planes.map((p) => {
+        const t = TARJETA[p.id];
+        return (
+          <li class:list={['axp-card', `axp-card--${p.id}`]}>
+            {t.sello && <span class="axp-sello">{t.sello}</span>}
+            <div class="axp-card-cab">
+              <h3>AXO {p.corto}</h3>
+              <span class="axp-x">{p.capacidad}</span>
+            </div>
+            <p class="axp-desc">{p.desc}</p>
+            <p class="axp-precio">{pesos(p.mensual)}<small>/mes + IVA</small></p>
+            <div class="axp-anual">
+              <p class="axp-anual-k">Pago anual</p>
+              <p class="axp-anual-v">{pesos(p.anual)} <small>+ IVA</small></p>
+              <p class="axp-anual-d">Total con IVA: {pesos(conIva(p.anual))}</p>
+              <p class="axp-anual-d">Equivale a {pesos(p.equivaleMes)}/mes · <b>ahorras {pesos(p.ahorroAnual)}</b></p>
+            </div>
+            <p class="axp-usu">{usuariosTxt(p.usuarios)}</p>
+            <p class="axp-base">{t.base || 'Habilidades'}</p>
+            <ul class="axp-hab">
+              {t.hab.map(([n, d]) => <li><b>{n}</b><span>{d}</span></li>)}
+            </ul>
+            <p class="axp-cap">{t.cap}</p>
+            {t.ano && <p class="axp-ano"><b>Pagando el año</b>Implementación incluida y 5 flujos de automatización con un orquestador certificado por SACS.</p>}
+          </li>
+        );
+      })}
+    </ul>
+    <p class="axp-nota">Precios en pesos mexicanos, más IVA (16 %). Pago anual: {pct} % de descuento. <b>Usuario extra: {pesos(AXO_USUARIO_EXTRA_MES)} al mes + IVA</b>, en cualquier plan.</p>
+
+    <!-- Comparativa (pág. 38) -->
+    <h3 class="axp-h3">Las habilidades, <em>plan por plan.</em></h3>
+    <div class="axp-scroll" tabindex="0" role="region" aria-label="Comparativa de habilidades por plan">
+      <table class="axp-tabla axp-comp">
+        <thead>
+          <tr><th scope="col"><span class="sr">Concepto</span></th>{planes.map((p) => <th scope="col" class:list={{ 'axp-dest': p.id === 'axo_super_power', 'axp-oro': p.id === 'axo_corporativo_50x' }}>{p.corto}</th>)}</tr>
+        </thead>
+        <tbody>
+          <tr><th scope="row">Capacidad</th>{planes.map((p) => <td>{p.capacidad}</td>)}</tr>
+          <tr><th scope="row">Usuarios incluidos</th>{planes.map((p) => <td>{p.usuarios === 1 ? '1' : `Hasta ${p.usuarios}`}</td>)}</tr>
+          <tr><th scope="row">Usuario extra</th>{planes.map(() => <td>{pesos(AXO_USUARIO_EXTRA_MES)}/mes</td>)}</tr>
+          <tr class="axp-grupo"><th scope="rowgroup" colspan={planes.length + 1}>Habilidades de AXO</th></tr>
+          {HABILIDADES.map((h) => (
+            <tr><th scope="row"><b>{h.n}</b> · {h.d}</th>{planes.map((_, i) => i >= h.desde
+              ? <td class:list={['axp-si', { 'axp-si--oro': h.desde === 4 }]}><span aria-hidden="true">✓</span><span class="sr">Incluido</span></td>
+              : <td class="axp-no"><span aria-hidden="true">—</span><span class="sr">No incluido</span></td>)}</tr>
+          ))}
+          <tr class="axp-grupo"><th scope="rowgroup" colspan={planes.length + 1}>Solo pagando el año</th></tr>
+          {SOLO_ANUAL.map((n) => (
+            <tr><th scope="row">{n}</th>{planes.map((_, i) => i >= 3
+              ? <td class="axp-si axp-si--oro"><span aria-hidden="true">✓</span><span class="sr">Incluido</span></td>
+              : <td class="axp-no"><span aria-hidden="true">—</span><span class="sr">No incluido</span></td>)}</tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+
+    <!-- Precios (pág. 40) -->
+    <div class="axp-dos">
+      <div>
+        <h3 class="axp-h3">Paga el año y <em>ahorra&nbsp;{pct}&nbsp;%.</em></h3>
+        <div class="axp-scroll" tabindex="0" role="region" aria-label="Precios mensual y anual de AXO">
+          <table class="axp-tabla axp-precios">
+            <thead><tr><th scope="col">Plan</th><th scope="col">Mensual</th><th scope="col">Anual</th><th scope="col">Equivale al mes</th><th scope="col">Ahorro al año</th></tr></thead>
+            <tbody>
+              {planes.map((p) => (
+                <tr><th scope="row">{p.corto}</th><td>{pesos(p.mensual)}</td><td>{pesos(p.anual)}</td><td>{pesos(p.equivaleMes)}</td><td class="axp-ahorro">{pesos(p.ahorroAnual)}</td></tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <p class="axp-inau axp-inau--chica"><b>Precio de inauguración</b><span>Estos precios son por la inauguración de AXO y subirán en las próximas semanas. Si contratas ahora, mantienes este precio en los próximos años.</span></p>
+        <p class="axp-nota">Precios en pesos mexicanos, antes de IVA. Con IVA (16 %): {planes.map((p) => `${p.corto} ${pesos(conIva(p.mensual))}/mes`).join(' · ')}. Usuario extra {pesos(AXO_USUARIO_EXTRA_MES)}/mes ({pesos(conIva(AXO_USUARIO_EXTRA_MES))} con IVA).</p>
+      </div>
+
+      <!-- Extras por uso (dueño, 30-nov-2026) -->
+      <div>
+        <h3 class="axp-h3">Extras <em>por uso.</em></h3>
+        <p class="axp-sub">Aparte del plan, se pagan solo cuando los usas.</p>
+        <table class="axp-tabla axp-extras">
+          <thead><tr><th scope="col">Extra</th><th scope="col">Precio</th></tr></thead>
+          <tbody>
+            {AXO_EXTRAS.map((e) => (
+              <tr>
+                <th scope="row"><b>{e.concepto}</b><span>{e.detalle}</span></th>
+                <td>{e.precio == null ? <span class="axp-cotiza">Se cotiza</span> : <>{pesos(e.precio)}</>}<small>{e.unidad}{e.precio == null ? '' : ' + IVA'}</small></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <div class="axp-ctas">
+          <a class="axp-btn" href="/contacto" data-evento="axo_planes_cta">Habla con tu asesor</a>
+          <p>Tu asesor te ayuda a elegir el plan y lo activa en tu cuenta de SACS.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<style>
+  .axp { --tinta: #141414; --tenue: #5A5751; --linea: rgba(20, 20, 20, 0.12); --azul: #2F55C4; --oro: #B8862B; --verde: #17804F;
+    background: #F5F3EE; color: var(--tinta); }
+  .axp-in { max-width: 1240px; margin: 0 auto; padding: 88px 16px; }
+  .axp em { font-style: italic; font-weight: 500; color: var(--azul); }
+  .axp-folio { display: flex; justify-content: space-between; gap: 12px; margin: 0 0 24px; padding-bottom: 12px; border-bottom: 1px solid rgba(20, 20, 20, 0.22); font: 600 11px/1.35 var(--font-display); letter-spacing: 0.16em; text-transform: uppercase; }
+  .axp-cab { display: grid; gap: 20px; margin-bottom: 36px; }
+  .axp-h { margin: 0; font: 700 clamp(36px, 5.4vw, 76px)/0.98 var(--pd-clash, var(--font-display)); letter-spacing: -0.02em; text-wrap: balance; }
+  .axp-inau { display: flex; align-items: center; gap: 12px; margin: 0; padding: 12px 16px; background: #FBF3DC; border: 1px solid #E9D08A; font: 500 14px/1.45 var(--font-body); color: #4A3A10; }
+  .axp-inau b { flex: none; padding: 6px 10px; background: var(--tinta); color: #F2C46B; font: 700 10.5px/1 var(--font-display); letter-spacing: 0.14em; text-transform: uppercase; }
+  .axp-inau--chica { margin-top: 18px; }
+
+  .axp-cards { list-style: none; margin: 0; padding: 0; display: grid; gap: 16px; }
+  .axp-card { position: relative; display: flex; flex-direction: column; padding: 24px 20px 22px; background: #fff; border: 1px solid var(--linea); }
+  .axp-card--axo_super_power { border: 2px solid var(--azul); background: #F4F7FE; }
+  .axp-card--axo_super_power_20x, .axp-card--axo_corporativo_50x { background: #0E1016; color: #fff; border-color: #0E1016; --linea: rgba(255, 255, 255, 0.14); --tenue: rgba(255, 255, 255, 0.72); }
+  .axp-card--axo_corporativo_50x { border: 2px solid var(--oro); background: #15120A; }
+  .axp-sello { position: absolute; top: -12px; left: 50%; transform: translateX(-50%); padding: 6px 12px; background: var(--azul); color: #fff; font: 700 10.5px/1 var(--font-display); letter-spacing: 0.14em; text-transform: uppercase; white-space: nowrap; }
+  .axp-card--axo_corporativo_50x .axp-sello { background: #E3B84C; color: #141414; }
+  .axp-card-cab { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+  .axp-card h3 { margin: 0; font: 700 21px/1.15 var(--font-display); color: inherit; }
+  .axp-x { font: 500 italic 28px/1 var(--pd-clash, var(--font-display)); color: #8FA9E8; }
+  .axp-card--axo_corporativo_50x .axp-x { color: #E3B84C; }
+  .axp-desc { margin: 8px 0 0; font: 500 14px/1.45 var(--font-body); color: var(--tenue); }
+  .axp-precio { margin: 18px 0 0; font: 700 clamp(34px, 3vw, 42px)/1 var(--pd-clash, var(--font-display)); letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
+  .axp-precio small { margin-left: 4px; font: 600 12.5px/1 var(--font-body); color: var(--tenue); letter-spacing: 0; }
+  .axp-anual { margin-top: 14px; padding: 12px 14px; background: rgba(47, 85, 196, 0.07); }
+  .axp-card--axo_super_power_20x .axp-anual, .axp-card--axo_corporativo_50x .axp-anual { background: rgba(255, 255, 255, 0.07); }
+  .axp-anual-k { margin: 0; font: 700 10.5px/1 var(--font-display); letter-spacing: 0.14em; text-transform: uppercase; color: var(--azul); }
+  .axp-card--axo_super_power_20x .axp-anual-k, .axp-card--axo_corporativo_50x .axp-anual-k { color: #E3B84C; }
+  .axp-anual-v { margin: 6px 0 0; font: 700 20px/1.1 var(--font-display); font-variant-numeric: tabular-nums; }
+  .axp-anual-v small { font: 600 12px/1 var(--font-body); color: var(--tenue); }
+  .axp-anual-d { margin: 4px 0 0; font: 500 12.5px/1.4 var(--font-body); color: var(--tenue); }
+  .axp-anual-d b { color: #1E9E63; }
+  .axp-card--axo_super_power_20x .axp-anual-d b, .axp-card--axo_corporativo_50x .axp-anual-d b { color: #6FD3A3; }
+  .axp-usu { align-self: flex-start; margin: 14px 0 0; padding: 6px 12px; background: rgba(20, 20, 20, 0.06); font: 700 13px/1.2 var(--font-display); }
+  .axp-card--axo_super_power_20x .axp-usu { background: rgba(255, 255, 255, 0.1); }
+  .axp-card--axo_corporativo_50x .axp-usu { background: rgba(227, 184, 76, 0.2); color: #F2D27F; }
+  .axp-base { margin: 16px 0 0; font: 600 10.5px/1.2 var(--font-display); letter-spacing: 0.14em; text-transform: uppercase; color: var(--tenue); }
+  .axp-hab { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 8px; }
+  .axp-hab li { display: grid; padding-left: 12px; border-left: 2px solid #8FA9E8; }
+  .axp-card--axo_corporativo_50x .axp-hab li { border-left-color: #E3B84C; }
+  .axp-hab b { font: 700 14px/1.25 var(--font-display); }
+  .axp-hab span { font: 500 12.5px/1.35 var(--font-body); color: var(--tenue); }
+  .axp-cap { margin: 14px 0 0; font: 500 13.5px/1.4 var(--font-body); color: var(--tenue); }
+  .axp-ano { margin: 14px 0 0; padding: 12px; border: 1px dashed #E3B84C; font: 500 13px/1.45 var(--font-body); }
+  .axp-ano b { display: block; margin-bottom: 4px; font: 700 10.5px/1 var(--font-display); letter-spacing: 0.14em; text-transform: uppercase; color: #E3B84C; }
+  .axp-nota { margin: 18px 0 0; font: 500 13px/1.5 var(--font-body); color: var(--tenue); }
+  .axp-nota b { color: var(--tinta); }
+
+  .axp-h3 { margin: 72px 0 20px; font: 700 clamp(28px, 3.4vw, 46px)/1.02 var(--pd-clash, var(--font-display)); letter-spacing: -0.015em; }
+  .axp-sub { margin: -8px 0 16px; font: 500 15px/1.5 var(--font-body); color: var(--tenue); }
+  .axp-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .axp-tabla { width: 100%; border-collapse: collapse; font: 500 14px/1.35 var(--font-body); color: var(--tinta); font-variant-numeric: tabular-nums; }
+  .axp-tabla th, .axp-tabla td { padding: 10px 8px; border-bottom: 1px solid var(--linea); }
+  .axp-tabla thead th { padding-bottom: 10px; border-bottom: 2px solid var(--tinta); font: 600 11px/1.2 var(--font-display); letter-spacing: 0.12em; text-transform: uppercase; color: var(--tenue); }
+  .axp-comp { min-width: 820px; }
+  .axp-comp thead th:not(:first-child), .axp-comp td { text-align: center; width: 12%; }
+  .axp-comp tbody th { text-align: left; font-weight: 500; color: var(--tenue); }
+  .axp-comp tbody th b { color: var(--tinta); font-family: var(--font-display); }
+  .axp-comp .axp-dest { color: var(--azul); }
+  .axp-comp .axp-oro { color: var(--oro); }
+  .axp-grupo th { padding-top: 22px; font: 600 11px/1.2 var(--font-display) !important; letter-spacing: 0.14em; text-transform: uppercase; color: var(--azul) !important; border-bottom-color: transparent; }
+  .axp-si { color: var(--azul); font-weight: 800; }
+  .axp-si--oro { color: var(--oro); }
+  .axp-no { color: rgba(20, 20, 20, 0.28); }
+  .axp-precios { min-width: 560px; }
+  .axp-precios th, .axp-precios td { padding: 14px 8px; }
+  .axp-precios td, .axp-precios thead th:not(:first-child) { text-align: right; }
+  .axp-precios tbody th { text-align: left; font: 700 15px/1.2 var(--font-display); }
+  .axp-ahorro { color: var(--verde); font-weight: 700; }
+  .axp-extras th { text-align: left; }
+  .axp-extras thead th:last-child, .axp-extras td { text-align: right; }
+  .axp-extras tbody th { display: grid; gap: 2px; font-weight: 500; }
+  .axp-extras tbody th b { font: 700 15px/1.25 var(--font-display); }
+  .axp-extras tbody th span { font-size: 13px; color: var(--tenue); }
+  .axp-extras td { white-space: nowrap; font: 700 20px/1.1 var(--font-display); vertical-align: top; padding-top: 12px; }
+  .axp-extras td small { display: block; margin-top: 3px; font: 500 12px/1.2 var(--font-body); color: var(--tenue); }
+  .axp-cotiza { font-size: 16px; }
+  .axp-ctas { display: grid; gap: 10px; margin-top: 28px; }
+  .axp-ctas p { margin: 0; font: 500 14px/1.45 var(--font-body); color: var(--tenue); }
+  .axp-btn { justify-self: start; display: inline-flex; align-items: center; min-height: 50px; padding: 0 26px; background: var(--tinta); color: #fff; font: 700 15px/1 var(--font-display); text-decoration: none; }
+  .axp-btn:hover { color: #fff; background: var(--azul); text-decoration: none; }
+  .axp .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .axp-dos { display: grid; gap: 0 6vw; }
+  @media (min-width: 720px) { .axp-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px 16px; } }
+  @media (min-width: 1100px) {
+    .axp-in { padding: 120px 4vw; }
+    .axp-cab { grid-template-columns: 1fr minmax(0, 460px); align-items: end; }
+    .axp-cards { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
+    .axp-precio { font-size: clamp(26px, 2.3vw, 34px); }
+    .axp-precio small { display: block; margin: 6px 0 0; }
+    .axp-card { padding: 24px 16px 20px; }
+    .axp-dos { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); }
+  }
+</style>

@@ -14,6 +14,7 @@ import AutoPronostico from './AutoPronostico.astro';
 import AutoHabilidades from './AutoHabilidades.astro';
 import AutoAxoFree from './AutoAxoFree.astro';
 import AutoFlujos3D from './AutoFlujos3D.astro';
+import AutoAxoPlanes from './AutoAxoPlanes.astro';
 import { plugins } from '../../data/plugins';
 import GiroFAQ from '../giros/GiroFAQ.astro';
 import FinalCTA from '../FinalCTA.astro';
@@ -91,6 +92,8 @@ const faqSchema = { '@context': 'https://schema.org', '@type': 'FAQPage', mainEn
       </div>
     </section>
   )}
+  {/* Planes de AXO hasta abajo (dueño, 30-nov-2026): solo en la página del plugin de AXO. */}
+  {slug === 'axo-copiloto-ia' && <AutoAxoPlanes />}
   <FinalCTA />
 </ProductLayout>
 
