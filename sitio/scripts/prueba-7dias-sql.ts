@@ -7,7 +7,7 @@
 //   PATH=<node22>/bin:$PATH node --experimental-strip-types --import ./scripts/de-registrar-hooks.mjs scripts/prueba-7dias-sql.ts
 import { writeFileSync } from 'node:fs';
 import { SECUENCIA_7DIAS, PASOS_7DIAS, NOMBRE_SECUENCIA_7, NOMBRE_SECUENCIA_14, FUENTE_PRUEBA_WEB } from '../src/lib/prueba/secuencia-7dias.ts';
-import { CORREOS_7DIAS } from '../src/lib/prueba/correos-7dias.ts';
+import { CORREOS_7DIAS, CORREOS_7DIAS_RETIRADOS } from '../src/lib/prueba/correos-7dias.ts';
 
 const q = (s: string) => `'${String(s).replace(/'/g, "''")}'`;
 const j = (o: unknown) => `${q(JSON.stringify(o))}::jsonb`;
@@ -26,6 +26,9 @@ ${CORREOS_7DIAS.map((c) => `insert into email_templates (nombre, asunto, preview
 select ${q(c.nombre)}, ${q(c.asunto)}, ${q(c.preview_text)}, 'automatizado', 'simple', 'onboarding', ${j(c.bloques)}, true
  where not exists (select 1 from email_templates where nombre = ${q(c.nombre)});
 update email_templates set asunto = ${q(c.asunto)}, preview_text = ${q(c.preview_text)}, bloques = ${j(c.bloques)} where nombre = ${q(c.nombre)};`).join('\n\n')}
+
+-- Guía de 7 días con AXO (SOP-158532, 1-dic): los correos que enseñaban el tema del día los manda AXO desde sacs5. Se apagan (no se borran).
+update email_templates set activo = false where nombre in (${CORREOS_7DIAS_RETIRADOS.map(q).join(', ')});
 
 insert into crm_secuencias (nombre, descripcion, activa, entrada, corte_dias, objetivo, dias_envio, hora_inicio, hora_fin, modo)
 select ${q(s.nombre)}, ${q(s.descripcion)}, false, ${j(s.entrada)}, ${s.corte_dias}, ${q(s.objetivo)}, ${j(s.dias_envio)}, ${s.hora_inicio}, ${s.hora_fin}, 'arco'
@@ -54,7 +57,7 @@ begin;
 delete from crm_secuencia_pasos where secuencia_id in (select id from crm_secuencias where nombre = ${q(NOMBRE_SECUENCIA_7)});
 delete from crm_secuencia_miembros where secuencia_id in (select id from crm_secuencias where nombre = ${q(NOMBRE_SECUENCIA_7)});
 delete from crm_secuencias where nombre = ${q(NOMBRE_SECUENCIA_7)};
-delete from email_templates where nombre in (${CORREOS_7DIAS.map((c) => q(c.nombre)).join(', ')});
+delete from email_templates where nombre in (${[...CORREOS_7DIAS, ...CORREOS_7DIAS_RETIRADOS.map((nombre) => ({ nombre }))].map((c) => q(c.nombre)).join(', ')});
 commit;
 `;
 

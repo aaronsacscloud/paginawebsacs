@@ -3,6 +3,12 @@
  * (lib/email/plantillas.ts): se dan de alta en `email_templates` con `scripts/prueba-7dias-sql.ts` y desde ahí se pueden
  * editar en la pantalla de plantillas como cualquier otro. Todos firmados por Fernanda, del área de ventas de Sacscloud.
  *
+ * Guía de 7 días con AXO (SOP-158532, Aaron 30-nov/1-dic): los correos que ENSEÑAN el tema del día (bienvenida «tu cuenta está
+ * lista», «sube tus productos con AXO», «así lo usa un negocio como el tuyo») salieron de aquí: ahora los manda AXO desde sacs5
+ * (remitente «AXO de Sacs», uno por día según el avance real de cada tema). Aquí quedan SOLO los comerciales del fin de la
+ * prueba (mañana termina / terminó / tu cuenta sigue guardada). Sus nombres viejos están en CORREOS_7DIAS_RETIRADOS: el SQL
+ * generado los apaga (activo = false) sin borrarlos.
+ *
  * Variables que llena el motor para esta secuencia (`contextoPrueba`): {{link_app}}, {{link_contratar}} (sacs5 con el modal de contratar abierto), {{link_agenda}}, {{cuenta}},
  * {{pasos_hechos}}, {{dias_restantes}}, {{caso_titulo}}, {{caso_texto}}, {{caso_1..3}}, {{wa_fernanda}}, {{wa_mas_dias}},
  * {{wa_contratar}}; y las de siempre ({{nombre}}, {{empresa}}). Todas con respaldo, como pide el editor.
@@ -15,52 +21,14 @@ export type CorreoDef = { nombre: string; asunto: string; preview_text: string; 
 const firma: Bloque = { id: 'fi', tipo: 'firma', nombre: 'Fernanda', puesto: 'del área de ventas de Sacscloud', propia: true };
 const WA = `https://wa.me/${WA_VENTAS}`;
 
+/** Correos de esta secuencia que ya no salen (los sustituye la guía de AXO desde sacs5). El SQL los deja con activo = false. */
+export const CORREOS_7DIAS_RETIRADOS = [
+  'Prueba gratis 7 días (0) — Tu cuenta está lista',
+  'Prueba gratis 7 días (2) — Sube tus productos con AXO',
+  'Prueba gratis 7 días (4) — Así lo usa un negocio como el tuyo',
+];
+
 export const CORREOS_7DIAS: CorreoDef[] = [
-  {
-    nombre: 'Prueba gratis 7 días (0) — Tu cuenta está lista',
-    asunto: '{{nombre|Hola}}, tu cuenta de Sacs ya está lista',
-    preview_text: 'Entra hoy: AXO te recibe y lo tienes ilimitado estos 7 días.',
-    bloques: [
-      { id: 't1', tipo: 'texto', texto: '{{nombre|Hola}}, ya quedó lista tu cuenta de **{{empresa|tu negocio}}** en Sacs. 🎉' },
-      { id: 't2', tipo: 'texto', texto: 'Tiene tu sucursal, tu caja, formas de pago e impuestos, y **12 productos de ejemplo** para que practiques sin miedo a romper nada.' },
-      { id: 'b1', tipo: 'boton', texto: 'Entrar a mi cuenta', align: 'center', href: '{{link_app|' + APP_URL + '}}', sub: 'Entras con tu correo. Si no recuerdas la contraseña, usa «olvidé mi contraseña».' },
-      { id: 's0', tipo: 'separador' },
-      { id: 'h1', tipo: 'encabezado', nivel: 2, texto: 'AXO te acompaña los 7 días' },
-      { id: 't3', tipo: 'texto', texto: 'AXO es la inteligencia de Sacs. Al entrar te saluda y te pregunta por dónde empezar. Estos 7 días lo tienes **sin límite**: pídele lo que necesites, como se lo pedirías a una persona.' },
-      { id: 'l1', tipo: 'lista', items: ['🛍️ «Quiero hacer una venta de prueba»', '📦 «Te mando mi Excel de productos, súbelos»', '🧾 «Pon mi logo y mi dirección en el ticket»'] },
-      { id: 'a1', tipo: 'aviso', texto: 'Arriba de la pantalla verás cuántos días te quedan y el panel **Mi prueba** con los 5 pasos para dejar tu tienda lista.' },
-      { id: 'pd', tipo: 'texto', texto: '¿Prefieres que te acompañe una persona? Respóndeme este correo o escríbeme por WhatsApp al **55 9302 7234**.' },
-      firma,
-    ],
-  },
-  {
-    nombre: 'Prueba gratis 7 días (2) — Sube tus productos con AXO',
-    asunto: 'Tus productos, sin capturarlos uno por uno',
-    preview_text: 'Mándale a AXO tu Excel, tus fotos o tu Instagram.',
-    bloques: [
-      { id: 't1', tipo: 'texto', texto: '{{nombre|Hola}}, hoy el paso que más cambia tu prueba: que en la cuenta estén **tus** productos, no los de ejemplo.' },
-      { id: 't2', tipo: 'texto', texto: 'No los captures a mano. Dale a AXO lo que ya tienes:' },
-      { id: 'l1', tipo: 'lista', items: ['📄 **Tu Excel o tu lista de precios** — los sube de un jalón.', '📸 **Fotos de tus productos** — saca nombre y descripción de la foto y tú solo pones el precio.', '📱 **El link de tu Instagram o tu tienda en línea** — toma de ahí tu catálogo.'] },
-      { id: 'a1', tipo: 'aviso', texto: '📍 **Dónde:** abre el chat de AXO (abajo a la derecha) y escríbele «Quiero subir mis productos». Con **5 productos tuyos** se palomea el paso en **Mi prueba**.' },
-      { id: 'b1', tipo: 'boton', texto: 'Subir mis productos con AXO', align: 'center', href: '{{link_app|' + APP_URL + '}}' },
-      { id: 't3', tipo: 'texto', texto: 'Cuando ya estén, los de ejemplo se quitan con un botón desde **Mi prueba**.' },
-      firma,
-    ],
-  },
-  {
-    nombre: 'Prueba gratis 7 días (4) — Así lo usa un negocio como el tuyo',
-    asunto: '{{caso_titulo|Así lo usa un negocio como el tuyo}}',
-    preview_text: 'Tres cosas que puedes probar hoy en tu cuenta.',
-    bloques: [
-      { id: 't1', tipo: 'texto', texto: '{{nombre|Hola}}, vas a la mitad de tu prueba. Te cuento cómo le sacan provecho los negocios de tu giro.' },
-      { id: 'h1', tipo: 'encabezado', nivel: 2, texto: '{{caso_titulo|Así lo usa un negocio como el tuyo}}' },
-      { id: 't2', tipo: 'texto', texto: '{{caso_texto|Lo que más pesa es saber qué tienes, dónde y cuánto te deja.}}' },
-      { id: 'l1', tipo: 'lista', items: ['{{caso_1|Cada producto con su existencia y su costo.}}', '{{caso_2|Cada venta descuenta el inventario sola.}}', '{{caso_3|Pídele a AXO el reporte que necesites.}}'] },
-      { id: 'a1', tipo: 'aviso', texto: 'Pruébalo con tus productos, no con los de ejemplo: así ves rápido si te sirve.' },
-      { id: 'b1', tipo: 'boton', texto: 'Probarlo en mi cuenta', align: 'center', href: '{{link_app|' + APP_URL + '}}', sub: '¿Lo vemos juntos? Aparta una llamada de 30 minutos: ' + AGENDA_URL },
-      firma,
-    ],
-  },
   {
     nombre: 'Prueba gratis 7 días (6) — Mañana termina tu prueba',
     asunto: 'Mañana termina tu prueba de Sacs',

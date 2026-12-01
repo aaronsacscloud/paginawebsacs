@@ -16,6 +16,8 @@
  * Los pasos 7 a 11 no dependen del día sino de los días que le QUEDAN y de si ya venció: si el lote 3 le da 7 días más,
  * «te quedan 2 días», «mañana termina» y «tu prueba terminó» se recorren solos al nuevo fin.
  *
+ * Desde la guía de AXO (SOP-158532, 1-dic): solo quedan los CORREOS comerciales del fin de la prueba (ver PASOS_7DIAS).
+ *
  * Interruptor: la secuencia nace con `activa = false` (crm_secuencias). Se prende desde la pantalla de Secuencias del CRM
  * (o con el UPDATE del SQL) cuando sacs5 ya responda la acción `avance`. Sin avance, los pasos con condición NO salen.
  */
@@ -98,69 +100,37 @@ export type Paso = {
   que: string;
 };
 
-const T = (s: string) => `texto:${s}`;
-const SOY = 'soy Fernanda, del área de ventas de Sacscloud.';
 
+/**
+ * Guía de 7 días con AXO (SOP-158532, Aaron 30-nov/1-dic): la bienvenida, los empujones y los temas de cada día los manda AXO
+ * DESDE SACS5 (WhatsApp del número de AXO + correo + aviso dentro del sistema, remitente «AXO de Sacs», según el avance real
+ * de cada tema). Por eso aquí:
+ *   · salieron TODOS los WhatsApp de Fernanda (antes órdenes 2, 3, 5, 7, 8, 10 y 13: bienvenida, «no has entrado», llamada si va
+ *     atorado, te quedan 2 días, mañana termina, terminó y cierre). Dos mensajes por WhatsApp el mismo día confundían, y el
+ *     número de ventas es el mismo que el de AXO;
+ *   · salieron los correos que enseñan el tema del día (órdenes 1, 4 y 6);
+ *   · quedan solo los correos COMERCIALES del fin de la prueba. Conservan su número de orden para no mover a quien ya esté en la
+ *     secuencia. Si mañana vuelve un WhatsApp de ventas, que sea desde la guía de AXO (sacs5), no desde aquí.
+ */
 export const PASOS_7DIAS: Paso[] = [
-  { orden: 1, dia: 1, canal: 'correo', plantilla: 'Prueba gratis 7 días (0) — Tu cuenta está lista',
-    que: 'Bienvenida: tu cuenta está lista, entra a sacs5, AXO ilimitado 7 días' },
-  { orden: 2, dia: 1, canal: 'wa', plantilla: 'prueba_lista_v1',
-    wa_mapa: ['primer_nombre', T('Fernanda, del área de ventas'), T(APP_URL)],
-    que: 'Bienvenida por WhatsApp con el link de la cuenta' },
-  { orden: 3, dia: 2, canal: 'wa', plantilla: PLANTILLA_SEGUIMIENTO, generica: 'ti_seguimiento_marketing_v1',
-    wa_mapa: ['primer_nombre', T(`${SOY} Vi que todavía no entras a tu prueba: tu cuenta ya tiene sucursal, caja y productos de ejemplo. Entra en ${APP_URL} con tu correo y AXO te guía paso a paso.`), T(AGENDA_URL)],
-    wa_mapa_generica: ['primer_nombre', T(`${SOY} Vi que todavía no entras a tu prueba: tu cuenta ya tiene sucursal, caja y productos de ejemplo. Entra en ${APP_URL} con tu correo y AXO te guía paso a paso.`)],
-    cond: { no_entro: true, desde_hora: 16, hasta_dia: 2 },
-    que: 'Día 1 en la tarde, solo si no ha entrado' },
-  { orden: 4, dia: 3, canal: 'correo', plantilla: 'Prueba gratis 7 días (2) — Sube tus productos con AXO',
-    cond: { paso_pendiente: 'productos', hasta_dia: 4 },
-    que: 'Sube tus productos con AXO (si aún no tiene 5 propios)' },
-  { orden: 5, dia: 4, canal: 'wa', plantilla: PLANTILLA_SEGUIMIENTO, generica: 'ti_seguimiento_utility_v1',
-    wa_mapa: ['primer_nombre', T(`${SOY} Vas en el día 3 de tu prueba con {{pasos_hechos}} de 5 pasos listos. Lo que falta lo dejamos listo juntos.`), T(AGENDA_URL)],
-    // Genérica: la de «utility» porque no trae duración fija (la de marketing dice «15 minutos» y aquí se ofrece la de 30).
-    wa_mapa_generica: ['primer_nombre', T(`Soy Fernanda, del área de ventas. Vas en el día 3 de tu prueba con {{pasos_hechos}} de 5 pasos listos; lo que falta lo dejamos listo juntos en una llamada de 30 minutos. Aparta tu horario aquí: ${AGENDA_URL}`)],
-    cond: { ritmo_en: ['atorada', 'lenta'], hasta_dia: 5 },
-    que: 'Si va atorado: llamada de 30 minutos con link de agenda' },
-  { orden: 6, dia: 5, canal: 'correo', plantilla: 'Prueba gratis 7 días (4) — Así lo usa un negocio como el tuyo',
-    que: 'Caso de su giro' },
-  { orden: 7, dia: 6, canal: 'wa', plantilla: PLANTILLA_SEGUIMIENTO, generica: 'ti_seguimiento_marketing_v1',
-    wa_mapa: ['primer_nombre', T(`${SOY} Te quedan 2 días de prueba y llevas {{pasos_hechos}} de 5 pasos. Si algo te falta, lo terminamos contigo antes de que se acabe.`), T(AGENDA_URL)],
-    wa_mapa_generica: ['primer_nombre', T(`${SOY} Te quedan 2 días de prueba y llevas {{pasos_hechos}} de 5 pasos. Si algo te falta, lo terminamos contigo antes de que se acabe.`)],
-    cond: { estado: 'activa', dias_restantes: 2 },
-    que: 'Te quedan 2 días (la barra de días ya lo dice dentro de sacs5)' },
-  { orden: 8, dia: 7, canal: 'wa', plantilla: PLANTILLA_SEGUIMIENTO, generica: 'ti_seguimiento_marketing_v1',
-    wa_mapa: ['primer_nombre', T(`${SOY} Mañana termina tu prueba de Sacs. Todo lo que cargaste se queda guardado; si quieres seguir, contratas desde tu cuenta en ${CONTRATAR_URL} o te ayudo a elegir tu plan hoy mismo.`), T(AGENDA_URL)],
-    wa_mapa_generica: ['primer_nombre', T(`${SOY} Mañana termina tu prueba de Sacs. Todo lo que cargaste se queda guardado; si quieres seguir, contratas desde tu cuenta en ${CONTRATAR_URL} o te ayudo a elegir tu plan hoy mismo.`)],
-    cond: { estado: 'activa', dias_restantes: 1 },
-    que: 'Mañana termina (WhatsApp)' },
   { orden: 9, dia: 7, canal: 'correo', plantilla: 'Prueba gratis 7 días (6) — Mañana termina tu prueba',
     cond: { estado: 'activa', dias_restantes: 1 },
     que: 'Mañana termina (correo)' },
-  { orden: 10, dia: 8, canal: 'wa', plantilla: 'prueba_terminada_v1', generica: 'ti_seguimiento_marketing_v1',
-    wa_mapa: ['primer_nombre', T(AGENDA_URL), T(FIRMA)],
-    wa_mapa_generica: ['primer_nombre', T(`${SOY} Tu prueba de 7 días terminó y tu cuenta queda en pausa con todo guardado. Puedes contratar desde tu cuenta en ${CONTRATAR_URL}, pedirme 7 días más o platicarlo conmigo por aquí.`)],
-    cond: { estado: 'vencida' },
-    que: 'Tu prueba terminó: contratar / 7 días más / hablar con Fernanda (WhatsApp)' },
   { orden: 11, dia: 8, canal: 'correo', plantilla: 'Prueba gratis 7 días (7) — Tu prueba terminó',
     cond: { estado: 'vencida' },
     que: 'Tu prueba terminó (correo con los 3 caminos)' },
   { orden: 12, dia: 10, canal: 'correo', plantilla: 'Prueba gratis 7 días (9) — Tu cuenta sigue guardada',
     cond: { estado: 'vencida', vencida_hace_min: 2 },
     que: 'Seguimiento suave (día 9)' },
-  { orden: 13, dia: 15, canal: 'wa', plantilla: PLANTILLA_SEGUIMIENTO, generica: 'ti_cierre_marketing_v1',
-    wa_mapa: ['primer_nombre', T(`${SOY} Tu cuenta de prueba sigue guardada con todo lo que cargaste, por si quieres retomarla.`), T(AGENDA_URL)],
-    wa_mapa_generica: ['primer_nombre', T(`${SOY} Tu cuenta de prueba sigue guardada con todo lo que cargaste, por si quieres retomarla.`)],
-    cond: { estado: 'vencida', vencida_hace_min: 7 },
-    que: 'Seguimiento suave y cierre (día 14)' },
 ];
 
 /** Lo que va en crm_secuencias. Corte: 7 + 7 de extensión + 8 de seguimiento. */
 export const SECUENCIA_7DIAS = {
   nombre: NOMBRE_SECUENCIA_7,
   descripcion:
-    'Prueba gratis automática de 7 días (registro en la página, cuenta en sacs5). Bienvenida, empujones solo si hace falta '
-    + 'según el avance REAL de la cuenta (entró, pasos x/5, ritmo), aviso de fin y seguimiento suave. Firma Fernanda de ventas. '
-    + 'Corta sola si contrató o ya hizo el paso.',
+    'Prueba gratis automática de 7 días (registro en la página, cuenta en sacs5). Solo los correos comerciales del fin de la '
+    + 'prueba (mañana termina, terminó, sigue guardada). La bienvenida y la guía diaria las manda AXO desde sacs5. Firma Fernanda '
+    + 'de ventas. Corta sola si contrató.',
   activa: false,
   corte_dias: 23,
   objetivo: 'convertido',

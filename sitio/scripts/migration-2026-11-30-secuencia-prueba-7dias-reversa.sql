@@ -6,5 +6,5 @@ begin;
 delete from crm_secuencia_pasos where secuencia_id in (select id from crm_secuencias where nombre = 'Prueba gratis · 7 días');
 delete from crm_secuencia_miembros where secuencia_id in (select id from crm_secuencias where nombre = 'Prueba gratis · 7 días');
 delete from crm_secuencias where nombre = 'Prueba gratis · 7 días';
-delete from email_templates where nombre in ('Prueba gratis 7 días (0) — Tu cuenta está lista', 'Prueba gratis 7 días (2) — Sube tus productos con AXO', 'Prueba gratis 7 días (4) — Así lo usa un negocio como el tuyo', 'Prueba gratis 7 días (6) — Mañana termina tu prueba', 'Prueba gratis 7 días (7) — Tu prueba terminó', 'Prueba gratis 7 días (9) — Tu cuenta sigue guardada');
+delete from email_templates where nombre in ('Prueba gratis 7 días (6) — Mañana termina tu prueba', 'Prueba gratis 7 días (7) — Tu prueba terminó', 'Prueba gratis 7 días (9) — Tu cuenta sigue guardada', 'Prueba gratis 7 días (0) — Tu cuenta está lista', 'Prueba gratis 7 días (2) — Sube tus productos con AXO', 'Prueba gratis 7 días (4) — Así lo usa un negocio como el tuyo');
 commit;
