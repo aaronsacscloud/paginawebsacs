@@ -12,6 +12,7 @@
 import type { APIRoute } from 'astro';
 import { supabase } from '../../../../lib/supabase';
 import { PLAN_PRICES } from '../../../../lib/quotes/constants';
+import { aplicaPreciosPlugins } from '../../../../lib/precios/plugins';
 
 export const prerender = false;
 
@@ -99,9 +100,16 @@ export const GET: APIRoute = async ({ url }) => {
     }))
     .filter(p => todos || p.activo !== false);
 
-  if (!conUsos) return json({ data, sin_migrar: minimo || undefined });
+  // Los plugins con precio fijado por el dueño (Staff, MCP…) toman su precio de
+  // src/lib/precios/plugins.ts, la fuente única: así la cotización, la
+  // suscripción y la página pública dicen lo mismo aunque la fila de `plans`
+  // diga «a la medida». Configuración (?todos=1) edita filas reales: ahí no se
+  // agregan las que aún no existen en la tabla.
+  const conPrecios = aplicaPreciosPlugins(data, !todos);
+
+  if (!conUsos) return json({ data: conPrecios, sin_migrar: minimo || undefined });
   const usos = await usosPorPlan();
-  return json({ data: data.map(p => ({ ...p, usos: usos[p.id] || 0 })), sin_migrar: minimo || undefined });
+  return json({ data: conPrecios.map(p => ({ ...p, usos: usos[p.id] || 0 })), sin_migrar: minimo || undefined });
 };
 
 /** Campos editables. `slug` no se toca al editar: es la llave con la que se

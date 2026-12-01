@@ -83,6 +83,7 @@ function detalleVistas(meta: any): string {
   return lineas.join('\n');
 }
 import { calcQuoteTotals } from '../../lib/quotes/totals';
+import { montoPlugin, detalleStaff, precioDePlugin } from '../../lib/precios/plugins';
 import Cargando, { Corazones } from './crm/ui/Cargando';
 import { SeccionWA } from './crm/whatsapp/ConfigWhatsApp';
 import TrabajoEnvios from './TrabajoEnvios';
@@ -786,10 +787,16 @@ export default function RevenueHub({ _initialTab, _hideNav }: RevenueHubProps = 
     const elegirPlugin = (p: any, modalidad: string) => {
       const precio = modalidad === 'vitalicio' ? p.precio_vitalicio
         : modalidad === 'anual' ? p.precio_anual : p.precio_mensual;
-      const monto = Number(precio) || 0;
+      // Staff se cobra POR USUARIO (src/lib/precios/plugins.ts): entra con el
+      // mínimo (10) y el monto se recalcula al cambiar cuántos usuarios tiene.
+      const porUsuario = precioDePlugin(p.slug)?.porUsuario;
+      const usuarios = porUsuario ? porUsuario.minimo : undefined;
+      const monto = porUsuario ? (montoPlugin(p.slug, modalidad as any, usuarios) || 0) : (Number(precio) || 0);
       setQf({ ...qf, items: [...items, {
         tipo: 'extra', categoria_comision: 'plugin',
-        nombre: p.nombre, descripcion: p.descripcion || '', plan_slug: p.slug,
+        nombre: p.nombre, plan_slug: p.slug,
+        descripcion: porUsuario ? detalleStaff(usuarios!, modalidad === 'anual' ? 'anual' : 'mensual') : (p.descripcion || ''),
+        ...(porUsuario ? { usuarios } : {}),
         monto, subtotal: monto, precio_es_total: true,
         periodo_extra: modalidad === 'vitalicio' ? 'unico' : modalidad,
         recurrente: modalidad !== 'vitalicio',
@@ -891,7 +898,13 @@ export default function RevenueHub({ _initialTab, _hideNav }: RevenueHubProps = 
                           <div><label style={{ ...S.label, marginTop: 0 }}>Concepto</label><input value={item.nombre || ''} onChange={e => updateItem(idx, 'nombre', e.target.value)} placeholder="Ej. Implementación" style={S.input} /></div>
                           <div><label style={{ ...S.label, marginTop: 0 }}>Monto</label><input type="number" value={item.monto || ''} onChange={e => updateItem(idx, 'monto', e.target.value)} style={S.input} /></div>
                           <div><label style={{ ...S.label, marginTop: 0 }}>Descripción</label><input value={item.descripcion || ''} onChange={e => updateItem(idx, 'descripcion', e.target.value)} style={S.input} /></div>
-                          <div><label style={{ ...S.label, marginTop: 0 }}>Periodo</label><select value={item.periodo_extra || (item.recurrente ? 'mensual' : 'unico')} onChange={e => updateItem(idx, 'periodo_extra', e.target.value)} style={S.input}><option value="unico">{item.precio_es_total ? 'Vitalicio / único' : 'Unico'}</option><option value="mensual">Mensual</option><option value="anual">{item.precio_es_total ? 'Anual' : 'Anual (×10 meses)'}</option></select></div>
+                          <div><label style={{ ...S.label, marginTop: 0 }}>Periodo</label><select value={item.periodo_extra || (item.recurrente ? 'mensual' : 'unico')} onChange={e => updateItem(idx, 'periodo_extra', e.target.value)} style={S.input}><option value="unico">{item.precio_es_total ? 'Vitalicio / único' : 'Unico'}</option><option value="mensual">Mensual</option><option value="anual">{item.precio_es_total ? 'Anual' : 'Anual (35% de descuento)'}</option></select></div>
+                          {/* Plugin por usuario (Staff): el monto sale de cuántos
+                              usuarios tiene la empresa, mínimo 10. */}
+                          {precioDePlugin(item.plan_slug)?.porUsuario && (
+                            <div><label style={{ ...S.label, marginTop: 0 }}>Usuarios (mín. {precioDePlugin(item.plan_slug)!.porUsuario!.minimo})</label>
+                              <input type="number" min={1} value={item.usuarios ?? ''} onChange={e => updateItem(idx, 'usuarios', e.target.value)} style={S.input} /></div>
+                          )}
                         </div>
                         <div style={{ marginTop: 6, display: 'grid', gridTemplateColumns: '2fr 1fr', gap: 6 }}>
                           <input value={item.nota || ''} onChange={e => updateItem(idx, 'nota', e.target.value)} placeholder="Nota (opcional)" style={{ ...S.input, fontSize: '0.6875rem' }} />
@@ -952,6 +965,20 @@ export default function RevenueHub({ _initialTab, _hideNav }: RevenueHubProps = 
         // descuento = ×7.8; el monto se captura mensual). Un plugin del
         // catálogo trae el precio ya del periodo, así que multiplicarlo
         // cobraría de más.
+        // Plugin por usuario (Staff): usuarios o periodo cambian el monto, con
+        // la regla de src/lib/precios/plugins.ts. Escribir el monto a mano lo
+        // deja como precio negociado y ya no se recalcula.
+        const reglaUsuario = precioDePlugin(arr[idx].plan_slug)?.porUsuario;
+        if (field === 'monto' && reglaUsuario) arr[idx].monto_manual = true;
+        if (reglaUsuario && !arr[idx].monto_manual && (field === 'usuarios' || field === 'periodo_extra') && (pe === 'mensual' || pe === 'anual')) {
+          const m = montoPlugin(arr[idx].plan_slug, pe, Number(arr[idx].usuarios) || 0) || 0;
+          arr[idx].monto = m;
+          arr[idx].descripcion = detalleStaff(Number(arr[idx].usuarios) || 0, pe);
+          arr[idx].subtotal = m;
+          arr[idx].meses_anual = undefined;
+          setQf({ ...qf, items: arr });
+          return;
+        }
         arr[idx].subtotal = pe === 'anual' && !arr[idx].precio_es_total ? Math.round(base * MESES_ANUAL) : base;
         arr[idx].meses_anual = pe === 'anual' && !arr[idx].precio_es_total ? MESES_ANUAL : undefined;
       }
@@ -2917,7 +2944,9 @@ export default function RevenueHub({ _initialTab, _hideNav }: RevenueHubProps = 
                               return (
                                 <button key={m} onClick={() => elegirPlugin(p, m)}
                                   style={{ ...S.btnSmall, borderColor: '#ddd6fb', color: '#5B4BD6', fontWeight: 700 }}>
-                                  {etiqueta} · {precio ? fmt(Number(precio)) : 'a la medida'}
+                                  {etiqueta} · {p.por_usuario
+                                    ? `${fmt(Number(precio))} con ${p.por_usuario.minimo} usuarios · $${p.por_usuario.unitarioMes} c/u al mes`
+                                    : precio ? fmt(Number(precio)) : 'a la medida'}
                                 </button>
                               );
                             })}

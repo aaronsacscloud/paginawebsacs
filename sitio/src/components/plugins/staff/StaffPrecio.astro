@@ -1,0 +1,141 @@
+---
+/**
+ * «Cuánto cuesta» (/plugins/staff) — orden del dueño, 30-nov-2026: «$70 pesos por persona en la empresa; si pagan
+ * anual se da un descuento del 35%; el mínimo de usuarios son 10 usuarios… que sea claro». El precio y la cuenta salen
+ * de src/lib/precios/plugins.ts (la misma regla de la cotización del CRM); aquí solo se pinta. Sin JS se ve el caso de
+ * 10 usuarios completo; con JS, la calculadora mueve los números.
+ */
+import { precioStaff, STAFF_PRECIO, DESCUENTO_ANUAL, IVA_NOTA, pesos } from '../../../lib/precios/plugins';
+
+const MIN = STAFF_PRECIO.minimoUsuarios;
+const c = precioStaff(MIN);
+const pct = Math.round(DESCUENTO_ANUAL * 100);
+const ejemplos = [10, 25, 50].map((u) => precioStaff(u));
+---
+<section class="pda sprc pd-marfil" id="staff-precio" aria-labelledby="sprc-h"
+  data-unitario={STAFF_PRECIO.porUsuarioMes} data-minimo={MIN} data-descuento={DESCUENTO_ANUAL}>
+  <p class="pd-folio"><span>Precio</span><span>Staff · pesos mexicanos, {IVA_NOTA}</span></p>
+  <div class="sprc-grid">
+    <div class="sprc-lado">
+      <h2 class="pda-h sprc-h" id="sprc-h">{pesos(STAFF_PRECIO.porUsuarioMes)} por usuario al mes.</h2>
+      <ul class="sprc-reglas">
+        <li><b>Mínimo {MIN} usuarios.</b> Es la base del cobro: si tu equipo es más chico, se cobran {MIN}.</li>
+        <li><b>De ahí, lo que tengas.</b> Pagas por cada persona de tu empresa que use Staff.</li>
+        <li><b>Pagando el año, {pct}% menos.</b> Doce meses por adelantado con descuento.</li>
+      </ul>
+      <table class="sprc-tabla">
+        <caption>Ejemplos, {IVA_NOTA}</caption>
+        <thead><tr><th scope="col">Usuarios</th><th scope="col">Mensual</th><th scope="col">Anual</th></tr></thead>
+        <tbody>
+          {ejemplos.map((e) => (
+            <tr><th scope="row">{e.usuariosCobrados}</th><td>{pesos(e.mensual)}<small>/mes</small></td><td>{pesos(e.anual)}<small>/año</small></td></tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+
+    <div class="sprc-calc" aria-live="polite">
+      <label class="sprc-k" for="sprc-u">¿Cuántas personas tiene tu equipo?</label>
+      <div class="sprc-entrada">
+        <button type="button" class="sprc-paso" data-paso="-1" aria-label="Una persona menos">−</button>
+        <input id="sprc-u" type="number" inputmode="numeric" min="1" max="2000" step="1" value={MIN} />
+        <button type="button" class="sprc-paso" data-paso="1" aria-label="Una persona más">+</button>
+      </div>
+      <input class="sprc-rango" type="range" min="1" max="150" value={MIN} aria-label="Personas en tu equipo" />
+      <p class="sprc-minimo" data-minimo-aviso hidden>Menos de {MIN}: se cobran {MIN}, el mínimo.</p>
+
+      <div class="sprc-res">
+        <div class="sprc-op">
+          <p class="sprc-op-k">Pago mensual</p>
+          <p class="sprc-op-v"><span data-mensual>{pesos(c.mensual)}</span><small>/mes</small></p>
+          <p class="sprc-op-d"><span data-cobrados>{c.usuariosCobrados}</span> usuarios × {pesos(STAFF_PRECIO.porUsuarioMes)}</p>
+        </div>
+        <div class="sprc-op sprc-op--anual">
+          <p class="sprc-op-k">Pago anual <span class="sprc-sello">−{pct}%</span></p>
+          <p class="sprc-op-v"><span data-anual>{pesos(c.anual)}</span><small>/año</small></p>
+          <p class="sprc-op-d">Te sale en <span data-anual-mes>{pesos(c.anual / 12)}</span> al mes · <b>ahorras <span data-ahorro>{pesos(c.ahorroAnual)}</span></b></p>
+        </div>
+      </div>
+      <p class="sprc-iva">Precios en pesos mexicanos, {IVA_NOTA} (16 %).</p>
+      <div class="sprc-ctas">
+        <a class="sprc-btn" href="/contacto" data-evento="plugin_cta_precio">Quiero Staff para mi equipo</a>
+        <a class="sprc-link" href="#staff-incluye">Ver todo lo que incluye</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<style>
+  .sprc-grid { display: grid; gap: 40px; margin-top: 8px; }
+  .sprc-h { max-width: 12ch; }
+  .sprc-reglas { display: grid; gap: 0; margin: 28px 0 0; padding: 0; list-style: none; border-top: 2px solid var(--pd-texto); }
+  .sprc-reglas li { padding: 13px 0; border-bottom: 1px solid var(--pd-linea); font: 500 15.5px/1.5 var(--font-body); color: var(--pd-tenue); }
+  .sprc-reglas b { color: var(--pd-texto); font-family: var(--font-display); }
+  .sprc-tabla { width: 100%; margin-top: 28px; border-collapse: collapse; font: 500 15px/1.3 var(--font-body); color: var(--pd-texto); }
+  .sprc-tabla caption { text-align: left; padding-bottom: 8px; font: 600 11px/1.3 var(--font-display); letter-spacing: 0.16em; text-transform: uppercase; color: var(--pd-apagado); }
+  .sprc-tabla th, .sprc-tabla td { padding: 11px 0; border-bottom: 1px solid var(--pd-linea); text-align: right; font-variant-numeric: tabular-nums; }
+  .sprc-tabla th:first-child { text-align: left; }
+  .sprc-tabla thead th { font: 600 12px/1.2 var(--font-display); color: var(--pd-apagado); border-bottom-color: var(--pd-filete); }
+  .sprc-tabla tbody th { font: 700 15px/1.3 var(--font-display); }
+  .sprc-tabla small { margin-left: 2px; color: var(--pd-apagado); font-size: 12px; }
+
+  .sprc-calc { align-self: start; padding: 26px 22px; background: #fff; border: 1px solid var(--pd-linea); border-top: 4px solid #10B981; }
+  .sprc-k { display: block; font: 700 18px/1.3 var(--font-display); color: var(--pd-texto); }
+  .sprc-entrada { display: grid; grid-template-columns: 48px 1fr 48px; gap: 8px; margin-top: 14px; }
+  .sprc-entrada input { width: 100%; min-width: 0; height: 56px; border: 1px solid var(--pd-filete); background: #fff; text-align: center; font: 700 28px/1 var(--font-display); color: var(--pd-texto); font-variant-numeric: tabular-nums; -moz-appearance: textfield; }
+  .sprc-entrada input::-webkit-outer-spin-button, .sprc-entrada input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+  .sprc-paso { height: 56px; border: 1px solid var(--pd-filete); background: var(--pd-fondo); font: 600 24px/1 var(--font-display); color: var(--pd-texto); cursor: pointer; }
+  .sprc-paso:hover { background: var(--pd-fondo-t); }
+  .sprc-rango { width: 100%; margin: 16px 0 0; accent-color: #10B981; }
+  .sprc-minimo { margin: 8px 0 0; font: 600 13px/1.4 var(--font-body); color: var(--pd-obra); }
+  .sprc-res { display: grid; gap: 0; margin-top: 18px; border-top: 2px solid var(--pd-texto); }
+  .sprc-op { padding: 16px 0; border-bottom: 1px solid var(--pd-linea); }
+  .sprc-op-k { display: flex; align-items: center; gap: 8px; margin: 0; font: 600 12px/1.2 var(--font-display); letter-spacing: 0.14em; text-transform: uppercase; color: var(--pd-apagado); }
+  .sprc-sello { padding: 3px 7px; background: #10B981; color: #fff; font: 700 11px/1 var(--font-display); letter-spacing: 0.04em; }
+  .sprc-op-v { margin: 6px 0 0; font: 700 clamp(34px, 4vw, 46px)/1 var(--pd-clash); color: var(--pd-texto); font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+  .sprc-op-v small { margin-left: 4px; font: 600 15px/1 var(--font-body); color: var(--pd-apagado); letter-spacing: 0; }
+  .sprc-op-d { margin: 6px 0 0; font: 500 14.5px/1.45 var(--font-body); color: var(--pd-tenue); }
+  .sprc-op-d b { color: var(--pd-ok-t); }
+  .sprc-iva { margin: 14px 0 0; font: 500 13px/1.4 var(--font-body); color: var(--pd-apagado); }
+  .sprc-ctas { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin-top: 20px; }
+  .sprc-btn { display: inline-flex; align-items: center; min-height: 50px; padding: 0 24px; background: var(--pd-boton); color: var(--pd-boton-t); font: 700 15px/1 var(--font-display); text-decoration: none; }
+  .sprc-btn:hover { color: var(--pd-boton-t); text-decoration: none; opacity: 0.9; }
+  .sprc-link { font: 600 14.5px/1.3 var(--font-display); color: var(--pd-acento); }
+  @media (min-width: 960px) {
+    .sprc-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 0.95fr); gap: 6vw; margin-top: 20px; }
+    .sprc-calc { padding: 32px 30px; }
+  }
+</style>
+
+<script>
+  document.querySelectorAll<HTMLElement>('.sprc').forEach((sec) => {
+    const unit = Number(sec.dataset.unitario) || 70;
+    const min = Number(sec.dataset.minimo) || 10;
+    const desc = Number(sec.dataset.descuento) || 0.35;
+    const num = sec.querySelector<HTMLInputElement>('#sprc-u')!;
+    const rango = sec.querySelector<HTMLInputElement>('.sprc-rango')!;
+    const $ = (k: string) => sec.querySelector<HTMLElement>(`[data-${k}]`)!;
+    const pesos = (n: number) => '$' + Math.round(n).toLocaleString('en-US');
+    let medido = false;
+    // La misma cuenta que src/lib/precios/plugins.ts (precioStaff); la prueba de esa regla vive ahí.
+    const pinta = (u: number) => {
+      const usuarios = Math.max(0, Math.floor(u || 0));
+      const cobrados = Math.max(min, usuarios);
+      const mensual = cobrados * unit;
+      const anual = Math.round(mensual * 12 * (1 - desc));
+      $('mensual').textContent = pesos(mensual);
+      $('cobrados').textContent = String(cobrados);
+      $('anual').textContent = pesos(anual);
+      $('anual-mes').textContent = pesos(anual / 12);
+      $('ahorro').textContent = pesos(mensual * 12 - anual);
+      $('minimo-aviso').hidden = usuarios >= min;
+      if (!medido) { medido = true; try { (window as any).sacsPH?.('plugin_calculadora', { plugin: 'staff' }); } catch { /* sin medición */ } }
+    };
+    num.addEventListener('input', () => { rango.value = num.value; pinta(Number(num.value)); });
+    rango.addEventListener('input', () => { num.value = rango.value; pinta(Number(rango.value)); });
+    sec.querySelectorAll<HTMLButtonElement>('.sprc-paso').forEach((b) => b.addEventListener('click', () => {
+      const v = Math.max(1, (Number(num.value) || 0) + Number(b.dataset.paso));
+      num.value = String(v); rango.value = String(v); pinta(v);
+    }));
+  });
+</script>

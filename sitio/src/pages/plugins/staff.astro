@@ -7,7 +7,7 @@
  * la información de dibujotecnico», con todo lo que incluye. Recorrido: portada → todo lo que incluye (el mapa) → el
  * Dashboard de RH → el reloj checador (celular, kiosco y los cuatro marcajes, con el scroll) → la app del colaborador
  * (seis pantallas reales) → el expediente (con sus pestañas) → horarios → vacaciones por ley → actas → premios →
- * prenómina y la ley de 2027 → en automático → lo que deja de pasar → preguntas → cierre.
+ * prenómina y la ley de 2027 → en automático → lo que deja de pasar → el precio (30-nov-2026) → preguntas → cierre.
  * Qué existe y qué no, y cómo se cuidaron los datos de la cuenta: src/data/plugin-staff.ts.
  */
 import BaseLayout from '../../layouts/BaseLayout.astro';
@@ -25,6 +25,7 @@ import StaffActas from '../../components/plugins/staff/StaffActas.astro';
 import StaffPremios from '../../components/plugins/staff/StaffPremios.astro';
 import StaffNomina from '../../components/plugins/staff/StaffNomina.astro';
 import StaffAuto from '../../components/plugins/staff/StaffAuto.astro';
+import StaffPrecio from '../../components/plugins/staff/StaffPrecio.astro';
 import GiroFAQ from '../../components/giros/GiroFAQ.astro';
 import FinalCTA from '../../components/FinalCTA.astro';
 import StructuredData from '../../components/StructuredData.astro';
@@ -79,6 +80,7 @@ const faqSchema = { '@context': 'https://schema.org', '@type': 'FAQPage', mainEn
     <StaffNomina />
     <StaffAuto />
     <ExpLista id="staff-resuelve" tema="pd-fucsia" palabra="LO QUE RESUELVE" folio={RESUELVE.folio} titulo={RESUELVE.titulo} puntos={RESUELVE.puntos} />
+    <StaffPrecio />
   </div>
 
   <GiroFAQ title="Preguntas frecuentes sobre Staff" faqs={PREGUNTAS_STAFF} />

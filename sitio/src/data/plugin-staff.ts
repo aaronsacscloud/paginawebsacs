@@ -33,6 +33,8 @@
  * contratos por vencer. Fuera del todo: salario, CURP/RFC/NSS, domicilios, teléfonos y actas. Fotos: gpt-image-2.5.
  */
 
+import { precioStaff, STAFF_PRECIO, DESCUENTO_ANUAL, IVA_NOTA, pesos } from '../lib/precios/plugins';
+
 const I = '/images/plugins/staff/';
 
 export const STAFF = {
@@ -236,5 +238,5 @@ export const PREGUNTAS_STAFF = [
   { question: '¿Las vacaciones se calculan solas?', answer: 'Sí. Con la antigüedad de cada persona y la tabla de la reforma 2023 de la Ley Federal del Trabajo (12 días el primer año, hasta 32). Puedes ajustar la tabla para tu empresa y permitir vacaciones anticipadas.' },
   { question: '¿Quién ve los salarios y los datos personales?', answer: 'Solo quien tenga el permiso. CURP, RFC, NSS, INE, datos bancarios y salario quedan ocultos para el resto, aunque vean el expediente.' },
   { question: '¿Sirve para el registro electrónico de jornada de 2027?', answer: 'Staff registra la hora de inicio y de término de cada persona con la hora del servidor, desde la app con geolocalización o desde el kiosco, y conserva el historial para exhibirlo. Es información general: el cumplimiento es responsabilidad del patrón.' },
-  { question: '¿Cuánto cuesta?', answer: 'Se cobra por empleado al mes, con pago anual. En la demo te damos el precio para el tamaño de tu equipo.' },
+  { question: '¿Cuánto cuesta?', answer: `${pesos(STAFF_PRECIO.porUsuarioMes)} por usuario al mes, ${IVA_NOTA}, con un mínimo de ${STAFF_PRECIO.minimoUsuarios} usuarios: si tu equipo es más chico, se cobran ${STAFF_PRECIO.minimoUsuarios}. Pagando el año tienes ${Math.round(DESCUENTO_ANUAL * 100)}% de descuento. Por ejemplo, ${STAFF_PRECIO.minimoUsuarios} usuarios son ${pesos(precioStaff(STAFF_PRECIO.minimoUsuarios).mensual)} al mes o ${pesos(precioStaff(STAFF_PRECIO.minimoUsuarios).anual)} al año; 25 usuarios, ${pesos(precioStaff(25).mensual)} al mes o ${pesos(precioStaff(25).anual)} al año.` },
 ];

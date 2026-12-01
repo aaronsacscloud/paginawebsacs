@@ -5,6 +5,7 @@
 // el margen. Esta lista solo prellena botones "+ …" para agilizar los extras comunes.
 
 import { PLAN_PRICES, IMPL_PRICES } from './constants';
+import { precioStaff, detalleStaff, STAFF_PRECIO, MCP_PRECIO, PRECIOS_CATALOGO } from '../precios/plugins';
 
 export interface PartnerExtraDef {
   nombre: string;
@@ -56,6 +57,23 @@ export const PARTNER_EXTRAS_CATALOG: PartnerExtraDef[] = [
     periodo_extra: 'unico',
     recurrente: false,
     descripcion: 'Terminal, lector de barras, impresora, tablet u otro equipo (pago único)',
+  },
+  // Plugins con precio fijado por el dueño (src/lib/precios/plugins.ts).
+  // Staff entra con el mínimo de 10 usuarios al mes; para más usuarios, el
+  // monto es usuarios × $70 al mes; pagado anual, usuarios × $70 × 12 × 0.65.
+  {
+    nombre: 'Plugin Staff',
+    precio_default: precioStaff(STAFF_PRECIO.minimoUsuarios).mensual,
+    periodo_extra: 'mensual',
+    recurrente: true,
+    descripcion: detalleStaff(STAFF_PRECIO.minimoUsuarios, 'mensual'),
+  },
+  {
+    nombre: 'Plugin Sacs en tu IA · MCP',
+    precio_default: MCP_PRECIO.anual,
+    periodo_extra: 'anual',
+    recurrente: true,
+    descripcion: PRECIOS_CATALOGO[MCP_PRECIO.slug].descripcion,
   },
   {
     nombre: 'Consultoría',
